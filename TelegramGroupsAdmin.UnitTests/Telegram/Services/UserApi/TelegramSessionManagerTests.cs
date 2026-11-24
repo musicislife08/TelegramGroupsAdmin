@@ -10,6 +10,7 @@ using TelegramGroupsAdmin.Core.Services;
 using TelegramGroupsAdmin.Telegram.Models;
 using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.Telegram.Services.UserApi;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Telegram.Services.UserApi;
 
@@ -540,7 +541,7 @@ public class TelegramSessionManagerTests
         pendingLogin.SetException(new ObjectDisposedException("WTelegram.Client was disposed"));
 
         // Assert
-        Assert.That(logger.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(logger.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Debug && e.Message.Contains("Abandoned WTelegram reconnect")));
     }
 
@@ -898,16 +899,6 @@ public class TelegramSessionManagerTests
             Arg.Any<string?>(),
             Arg.Any<CancellationToken>());
 
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
-    }
 
     /// <summary>A clock the test moves by hand.</summary>
     private sealed class ManualTimeProvider : TimeProvider

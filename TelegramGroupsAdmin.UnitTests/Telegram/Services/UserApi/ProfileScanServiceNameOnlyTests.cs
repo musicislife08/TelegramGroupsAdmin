@@ -18,6 +18,7 @@ using TelegramGroupsAdmin.Telegram.Services.Bot;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.Moderation;
 using TelegramGroupsAdmin.Telegram.Services.UserApi;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Telegram.Services.UserApi;
 
@@ -328,7 +329,7 @@ public class ProfileScanServiceNameOnlyTests
         await _moderation.DidNotReceiveWithAnyArgs().BanUserAsync(default!, default);
         await _reports.DidNotReceiveWithAnyArgs().InsertProfileScanAlertAsync(default!, default);
         Assert.That(result.SkipReason, Does.Contain("No User API session"));
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("Name-only")));
     }
 
@@ -527,16 +528,5 @@ public class ProfileScanServiceNameOnlyTests
 
         await _reports.ReceivedWithAnyArgs(1).InsertProfileScanAlertAsync(default!, default);
         Assert.That(_sut.ActionLockCount, Is.Zero, "the user's lock entry is removed once both runs leave");
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
     }
 }

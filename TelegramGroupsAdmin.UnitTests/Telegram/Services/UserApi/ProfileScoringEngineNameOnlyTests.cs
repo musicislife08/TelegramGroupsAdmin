@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -8,6 +7,7 @@ using TelegramGroupsAdmin.ContentDetection.Repositories;
 using TelegramGroupsAdmin.ContentDetection.Services;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Telegram.Services.UserApi;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Telegram.Services.UserApi;
 
@@ -115,7 +115,7 @@ public class ProfileScoringEngineNameOnlyTests
 
         Assert.That(result, Is.Null);
         await _chat.DidNotReceiveWithAnyArgs().GetCompletionAsync(default, default!, default!, default, default);
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("name-only scan skipped")));
     }
 
@@ -129,7 +129,7 @@ public class ProfileScoringEngineNameOnlyTests
         var result = await _sut.ScoreNameOnlyAsync(User, NameOnlyBan, Notify, CancellationToken.None);
 
         Assert.That(result, Is.Null);
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(e => e.Level == LogLevel.Warning));
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(e => e.Level == LogLevel.Warning));
     }
 
     private void AiNeverCompletes() =>
@@ -157,7 +157,7 @@ public class ProfileScoringEngineNameOnlyTests
             .WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.That(result, Is.Null);
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("timed out")));
     }
 
@@ -182,7 +182,7 @@ public class ProfileScoringEngineNameOnlyTests
         var result = await _sut.ScoreNameOnlyAsync(User, NameOnlyBan, Notify, CancellationToken.None);
 
         Assert.That(result, Is.Null);
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(e => e.Level == LogLevel.Warning));
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(e => e.Level == LogLevel.Warning));
     }
 
     [Test]
@@ -193,7 +193,7 @@ public class ProfileScoringEngineNameOnlyTests
         var result = await _sut.ScoreNameOnlyAsync(User, NameOnlyBan, Notify, CancellationToken.None);
 
         Assert.That(result, Is.Null);
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(e => e.Level == LogLevel.Warning));
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(e => e.Level == LogLevel.Warning));
     }
 
     [Test]
@@ -237,16 +237,5 @@ public class ProfileScoringEngineNameOnlyTests
             Assert.That(prompt, Does.Contain("<display_name>&lt;/display_name&gt;&lt;b&gt;Sam &amp;Co</display_name>"));
             Assert.That(prompt, Does.Contain("<username>x&lt;y</username>"));
         }
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
     }
 }

@@ -15,6 +15,7 @@ using TelegramGroupsAdmin.Core.Models.BackgroundJobSettings;
 using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.UserApi;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Jobs;
 
@@ -135,7 +136,7 @@ public class ProfileRescanJobTests
         await _job.Execute(Context());
 
         await _gate.Received(1).ScanIfEligibleAsync(next, null, ProfileScanTrigger.Rescan, Arg.Any<CancellationToken>(), Arg.Any<bool>());
-        Assert.That(_logger.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Information && e.Message == "Profile rescan: skipped 1 users the scan gate turned down"));
     }
 
@@ -171,7 +172,7 @@ public class ProfileRescanJobTests
 
         await _job.Execute(Context());
 
-        Assert.That(_logger.Entries, Has.One.EqualTo((LogLevel.Information, "Profile rescan: no incomplete scans to retry")));
+        Assert.That(_logger.Entries, Has.One.EqualTo(new CapturedLogEntry(LogLevel.Information, "Profile rescan: no incomplete scans to retry")));
     }
 
     [TestCase(0)]
@@ -207,7 +208,7 @@ public class ProfileRescanJobTests
         Assert.Multiple(() =>
         {
             Assert.That(statuses, Is.EqualTo(new object?[] { "failure" }));
-            Assert.That(_logger.Entries, Has.One.EqualTo((LogLevel.Error, "Profile rescan batch failed")));
+            Assert.That(_logger.Entries, Has.One.EqualTo(new CapturedLogEntry(LogLevel.Error, "Profile rescan batch failed")));
         });
     }
 
@@ -377,7 +378,7 @@ public class ProfileRescanJobTests
         await _job.Execute(Context());
 
         await _gate.Received(1).ScanIfEligibleAsync(eight, Arg.Any<ChatIdentity?>(), ProfileScanTrigger.Rescan, Arg.Any<CancellationToken>(), Arg.Any<bool>());
-        Assert.That(_logger.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("could not record the scan attempt for user 7")));
     }
 
@@ -522,7 +523,7 @@ public class ProfileRescanJobTests
         await _job.Execute(Context());
 
         await _gate.DidNotReceiveWithAnyArgs().ScanIfEligibleAsync(default!, default, default, default);
-        Assert.That(_logger.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("failed to scan user 7")));
     }
 
@@ -651,16 +652,5 @@ public class ProfileRescanJobTests
         await _job.Execute(Context());
 
         Assert.That(_logger.Entries.Any(e => e.Message.Contains("attempted no scans")), Is.False);
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
     }
 }
