@@ -161,7 +161,7 @@ cmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\"";
 
 2. **Install Playwright browsers** (after building the test project):
    ```bash
-   pwsh TelegramGroupsAdmin.E2ETests/bin/Debug/net10.0/playwright.ps1 install
+   pwsh TelegramGroupsAdmin.E2ETests/bin/Debug/net11.0/playwright.ps1 install
    ```
 
 ### Running Tests

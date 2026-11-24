@@ -2,7 +2,7 @@
 
 ## Stack
 
-.NET 10.0, Blazor Server, MudBlazor 9, PostgreSQL 18, EF Core 10, Quartz.NET, OpenAI, VirusTotal, SendGrid, Seq, OpenTelemetry
+.NET 11.0, Blazor Server, MudBlazor 9, PostgreSQL 18, EF Core 11, Quartz.NET, OpenAI, VirusTotal, SendGrid, Seq, OpenTelemetry
 
 ## Repository
 
