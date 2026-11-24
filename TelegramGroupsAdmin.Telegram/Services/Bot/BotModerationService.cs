@@ -593,11 +593,10 @@ public class BotModerationService : IBotModerationService
             () => _telegramUserRepository.IncrementKickCountAsync(intent.User, cancellationToken),
             $"Increment kick count for {intent.User.ToLogDebug()}");
 
-        // Same rules as ban, narrowed to this chat — a kick is a statement about one chat.
-        await SafeExecuteAsync(
-            () => _reportCleanupHandler.CloseOpenReportsAsync(
-                intent.User, intent.Chat, intent.Executor, "Kick", intent.OriginReportId, cancellationToken),
-            $"Close open reports for user {intent.User.Id} in chat {intent.Chat.Id}");
+        // Business rule: a kick leaves the user's open reports alone. It is not a verdict (the user
+        // can rejoin), so an admin must still be able to escalate any open report to a ban. A report
+        // handler that kicked from its own report closes that report itself. A kick that escalates
+        // to a ban goes through BanUserAsync above, which does close reports.
 
         await SafeExecuteAsync(
             () => _welcomeCleanupHandler.DeleteStrandedWelcomeMessagesAsync(
