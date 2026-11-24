@@ -6,6 +6,7 @@
 @inject IAnalyticsRepository AnalyticsRepository
 @inject ISnackbar Snackbar
 @inject IJSRuntime JsRuntime
+@inject ILogger<WelcomeAnalytics> Logger
 
 <MudStack Spacing="4">
     @* Date Range Selector *@
@@ -240,8 +241,16 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Detect user's timezone from browser
-        _timeZoneId = await JsRuntime.InvokeAsync<string>("eval", "Intl.DateTimeFormat().resolvedOptions().timeZone");
+        // Detect user's timezone from browser; keep the default if the interop call fails
+        try
+        {
+            _timeZoneId = await JsRuntime.InvokeAsync<string>("eval", "Intl.DateTimeFormat().resolvedOptions().timeZone");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // InvalidOperationException: interop is unavailable while prerendering
+            Logger.LogDebug(ex, "Browser time zone lookup failed; using {TimeZoneId}", _timeZoneId);
+        }
         await LoadLast30Days();
     }
 
