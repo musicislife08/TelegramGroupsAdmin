@@ -224,7 +224,7 @@ public class BotModerationService : IBotModerationService
         // ownership of its own status update.
         await SafeExecuteAsync(
             () => _reportCleanupHandler.CloseOpenReportsAsync(
-                intent.User, chat: null, intent.Executor, "Ban", intent.OriginReportId, cancellationToken),
+                intent.User, intent.Executor, "Ban", intent.OriginReportId, cancellationToken),
             $"Close open reports for user {intent.User.Id}");
 
         // Business rule: a ban ends any pending welcome, so the welcome/teaser message

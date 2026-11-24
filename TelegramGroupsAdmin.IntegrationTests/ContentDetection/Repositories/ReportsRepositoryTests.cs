@@ -583,7 +583,6 @@ public class ReportsRepositoryTests
 public class ReportsRepositoryPendingForUserTests
 {
     private const long SubjectUserId = 9465377455871;
-    private const long ChatWithTwoReports = -100054416618415;
 
     private MigrationTestHelper? _testHelper;
     private IServiceProvider? _serviceProvider;
@@ -615,7 +614,7 @@ public class ReportsRepositoryPendingForUserTests
     }
 
     [Test]
-    public async Task GetPendingForUserAsync_NoChatFilter_ReturnsEveryTypeAcrossChats()
+    public async Task GetPendingForUserAsync_ReturnsEveryTypeAcrossChats()
     {
         var pending = await _repository!.GetPendingForUserAsync(SubjectUserId);
 
@@ -627,14 +626,6 @@ public class ReportsRepositoryPendingForUserTests
         }));
     }
 
-    [Test]
-    public async Task GetPendingForUserAsync_WithChatFilter_ReturnsOnlyThatChat()
-    {
-        var pending = await _repository!.GetPendingForUserAsync(SubjectUserId, ChatWithTwoReports);
-
-        Assert.That(pending.Select(r => r.Chat.Id), Is.All.EqualTo(ChatWithTwoReports));
-        Assert.That(pending, Has.Count.EqualTo(2));
-    }
 
     [Test]
     public async Task GetPendingForUserAsync_ExcludesAlreadyReviewedReports()

@@ -12,20 +12,16 @@ public sealed class ReportCleanupHandler(
 {
     public async Task<int> CloseOpenReportsAsync(
         UserIdentity user,
-        ChatIdentity? chat,
         Actor executor,
         string actionName,
         long? excludeReportId,
         CancellationToken cancellationToken = default)
     {
-        var pending = await reportsRepository.GetPendingForUserAsync(user.Id, chat?.Id, cancellationToken);
+        var pending = await reportsRepository.GetPendingForUserAsync(user.Id, cancellationToken);
         if (pending.Count == 0)
             return 0;
 
-        // Plain chat id, not ToLogInfo() — this string is persisted in admin_notes,
-        // so it must not carry a log-display format that can change underneath it.
-        var scope = chat is null ? "globally" : $"in chat {chat.Id}";
-        var note = $"Auto-resolved: user {actionName.ToLowerInvariant()}ed {scope}";
+        var note = $"Auto-resolved: user {actionName.ToLowerInvariant()}ed globally";
 
         var closed = 0;
         foreach (var report in pending)
