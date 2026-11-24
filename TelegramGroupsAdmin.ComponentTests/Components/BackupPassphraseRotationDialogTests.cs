@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
 using NSubstitute;
-using System.Security.Claims;
 using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Services.Backup;
 using TelegramGroupsAdmin.Components.Shared;
@@ -20,7 +19,6 @@ public class BackupPassphraseRotationDialogTestContext : BunitContext
 {
     protected IPassphraseManagementService PassphraseService { get; }
     protected IBackupRotationService RotationService { get; }
-    protected AuthenticationStateProvider AuthStateProvider { get; }
     protected IDialogService DialogService { get; private set; } = null!;
 
     protected BackupPassphraseRotationDialogTestContext()
@@ -28,24 +26,11 @@ public class BackupPassphraseRotationDialogTestContext : BunitContext
         // Create mocks
         PassphraseService = Substitute.For<IPassphraseManagementService>();
         RotationService = Substitute.For<IBackupRotationService>();
-        AuthStateProvider = Substitute.For<AuthenticationStateProvider>();
-
-        // Setup default auth state with authenticated user
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, "test-user-id"),
-            new(ClaimTypes.Name, "testuser@example.com")
-        };
-        var identity = new ClaimsIdentity(claims, "TestAuth");
-        var principal = new ClaimsPrincipal(identity);
-        var authState = new AuthenticationState(principal);
-        AuthStateProvider.GetAuthenticationStateAsync().Returns(Task.FromResult(authState));
 
         // Register mocks
         Services.AddSingleton(PassphraseService);
         Services.AddSingleton(RotationService);
         this.AddTestWebUser();
-        Services.AddSingleton(AuthStateProvider);
 
         // Add MudBlazor services
         Services.AddMudServices(options =>

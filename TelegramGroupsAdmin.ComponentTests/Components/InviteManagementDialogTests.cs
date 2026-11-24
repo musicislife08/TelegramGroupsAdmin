@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
 using NSubstitute;
-using System.Security.Claims;
 using TelegramGroupsAdmin.Components.Shared;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Services;
@@ -18,32 +17,18 @@ namespace TelegramGroupsAdmin.ComponentTests.Components;
 public class InviteManagementDialogTestContext : BunitContext
 {
     protected IInviteService InviteService { get; }
-    protected AuthenticationStateProvider AuthStateProvider { get; }
     protected IDialogService DialogService { get; private set; } = null!;
 
     protected InviteManagementDialogTestContext()
     {
         // Create mocks
         InviteService = Substitute.For<IInviteService>();
-        AuthStateProvider = Substitute.For<AuthenticationStateProvider>();
-
-        // Setup default auth state with authenticated user
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, "test-user-id"),
-            new(ClaimTypes.Name, "testuser@example.com")
-        };
-        var identity = new ClaimsIdentity(claims, "TestAuth");
-        var principal = new ClaimsPrincipal(identity);
-        var authState = new AuthenticationState(principal);
-        AuthStateProvider.GetAuthenticationStateAsync().Returns(Task.FromResult(authState));
 
         // Default: return empty invite list
         InviteService.GetAllInvitesAsync(Arg.Any<string>()).Returns([]);
 
         // Register mocks
         Services.AddSingleton(InviteService);
-        Services.AddSingleton(AuthStateProvider);
 
         // Add MudBlazor services
         Services.AddMudServices(options =>
