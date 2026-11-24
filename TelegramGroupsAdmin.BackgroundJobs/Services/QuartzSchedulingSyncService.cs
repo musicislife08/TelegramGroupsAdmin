@@ -21,10 +21,11 @@ public class QuartzSchedulingSyncService(
     {
         logger.LogInformation("QuartzSchedulingSyncService starting...");
 
+        IScheduler? scheduler = null;
         try
         {
             // Get the scheduler instance
-            var scheduler = await schedulerFactory.GetScheduler(stoppingToken);
+            scheduler = await schedulerFactory.GetScheduler(stoppingToken);
 
             // Ensure default job configs exist
             await jobConfigService.EnsureDefaultConfigsAsync(stoppingToken);
@@ -57,11 +58,23 @@ public class QuartzSchedulingSyncService(
                 {
                     break;
                 }
+                catch (SchedulerException) when (scheduler.IsShutdown)
+                {
+                    logger.LogInformation("QuartzSchedulingSyncService stopping: scheduler shut down during re-sync");
+                    break;
+                }
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Error during config re-sync - will retry on next change");
                 }
             }
+        }
+        catch (SchedulerException) when (scheduler is { IsShutdown: true })
+        {
+            // Host shutdown stopped the Quartz hosted service while the initial sync was still
+            // running. That is a normal shutdown, not a startup failure, and since .NET 11 the
+            // host rethrows whatever a BackgroundService ends with, so it must not escape.
+            logger.LogInformation("QuartzSchedulingSyncService stopping: scheduler shut down during initial sync");
         }
         catch (Exception ex)
         {
