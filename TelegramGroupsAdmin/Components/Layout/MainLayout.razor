@@ -4,7 +4,6 @@
 @using TelegramGroupsAdmin.Core.Models
 @using TelegramGroupsAdmin.Services
 @using TelegramGroupsAdmin.Components.Shared
-@inject AuthenticationStateProvider AuthStateProvider
 @inject INotificationStateService NotificationState
 @inject IHostEnvironment HostEnvironment
 @inject IJSRuntime JsRuntime
@@ -67,6 +66,12 @@
     private bool _authResolved;
     private WebUserIdentity? _webUser;
     private TimeZoneInfo? _userTimeZone;
+    private Task<AuthenticationState>? _appliedAuthState;
+
+    // Cascaded by AddCascadingAuthenticationState. The provider replaces this Task whenever
+    // the auth state changes (sign-out, revalidation), so the layout re-reads it instead of
+    // caching the first result for the life of the circuit.
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
     private MudTheme _currentTheme => _isDevelopment ? _devTheme : _prodTheme;
 
@@ -111,10 +116,26 @@
         _isDevelopment = HostEnvironment.IsDevelopment();
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (AuthenticationState is null)
+        {
+            // No cascaded auth state means no usable session; render the body unauthenticated.
+            _authResolved = true;
+            return;
+        }
+
+        if (ReferenceEquals(AuthenticationState, _appliedAuthState))
+            return;
+
+        _appliedAuthState = AuthenticationState;
+        var authState = await AuthenticationState;
         var user = authState.User;
+
+        _userId = null;
+        _userEmail = null;
+        _webUser = null;
+        _isAuthenticated = false;
 
         if (user.Identity?.IsAuthenticated ?? false)
         {
