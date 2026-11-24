@@ -136,7 +136,28 @@ public class TelegramBotPollingHost(
         botService.SetBotUserInfo(null);
     }
 
+    /// <summary>
+    /// Runs detached from ExecuteAsync, so it reports its own failures when they happen and always
+    /// completes cleanly. A fault left in this task would only surface when StopBotAsync awaits it,
+    /// and since .NET 11 the host rethrows that from StopAsync as a failed exit.
+    /// </summary>
     private async Task RunBotAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await RunBotCoreAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            logger.LogInformation("Telegram bot startup cancelled");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Telegram bot failed to start; polling stays off until the bot config changes");
+        }
+    }
+
+    private async Task RunBotCoreAsync(CancellationToken stoppingToken)
     {
         // Reset connection state for fresh start (prevents stale backoff from previous run)
         _isConnected = true;
