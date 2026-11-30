@@ -346,7 +346,6 @@ else
             return;
 
         _isSavingConfig = true;
-        StateHasChanged();
 
         try
         {
@@ -376,7 +375,6 @@ else
         finally
         {
             _isSavingConfig = false;
-            StateHasChanged();
         }
     }
 
@@ -414,7 +412,6 @@ else
         {
             _encryptionConfigured = true;
             Snackbar.Add("Backup encryption enabled! You can now create backups.", Severity.Success);
-            StateHasChanged();
         }
     }
 
@@ -442,7 +439,6 @@ else
         _isExporting = true;
         _lastBackupSize = 0;
         _lastBackupFilename = null;
-        StateHasChanged();
 
         try
         {
@@ -479,7 +475,6 @@ else
         finally
         {
             _isExporting = false;
-            StateHasChanged();
         }
     }
 
@@ -489,7 +484,6 @@ else
         _uploadMetadata = null;
         _uploadIsEncrypted = false;
         _confirmWipe = false;
-        StateHasChanged();
 
         if (file == null)
         {
@@ -527,8 +521,6 @@ else
             _selectedFile = null;
             CleanupTempFile();
         }
-
-        StateHasChanged();
     }
 
     private async Task RestoreFromUpload()

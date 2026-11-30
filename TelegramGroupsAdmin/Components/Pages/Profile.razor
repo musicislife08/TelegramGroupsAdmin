@@ -561,7 +561,6 @@
         }
 
         _changingPassword = true;
-        StateHasChanged();
 
         try
         {
@@ -588,7 +587,6 @@
         finally
         {
             _changingPassword = false;
-            StateHasChanged();
         }
     }
 
@@ -597,7 +595,6 @@
         if (WebUser == null) return;
 
         _togglingTotp = true;
-        StateHasChanged();
 
         try
         {
@@ -611,7 +608,6 @@
         finally
         {
             _togglingTotp = false;
-            StateHasChanged();
         }
     }
 
@@ -624,7 +620,6 @@
         }
 
         _verifyingTotp = true;
-        StateHasChanged();
 
         try
         {
@@ -655,7 +650,6 @@
         finally
         {
             _verifyingTotp = false;
-            StateHasChanged();
         }
     }
 
@@ -687,7 +681,6 @@
         }
 
         _generatingRecoveryCodes = true;
-        StateHasChanged();
 
         try
         {
@@ -717,7 +710,6 @@
         finally
         {
             _generatingRecoveryCodes = false;
-            StateHasChanged();
         }
     }
 
@@ -736,7 +728,6 @@
         }
 
         _togglingTotp = true;
-        StateHasChanged();
 
         try
         {
@@ -765,7 +756,6 @@
         finally
         {
             _togglingTotp = false;
-            StateHasChanged();
         }
     }
 
@@ -811,7 +801,6 @@
         if (WebUser == null) return;
 
         _generatingToken = true;
-        StateHasChanged();
 
         try
         {
@@ -853,7 +842,6 @@
         finally
         {
             _generatingToken = false;
-            StateHasChanged();
         }
     }
 
@@ -932,7 +920,6 @@
 
         _authBusy = true;
         _authError = null;
-        StateHasChanged();
 
         try
         {
@@ -947,7 +934,6 @@
         finally
         {
             _authBusy = false;
-            StateHasChanged();
         }
     }
 
@@ -963,7 +949,6 @@
 
         _authBusy = true;
         _authError = null;
-        StateHasChanged();
 
         try
         {
@@ -983,7 +968,6 @@
         finally
         {
             _authBusy = false;
-            StateHasChanged();
         }
     }
 
@@ -999,7 +983,6 @@
 
         _authBusy = true;
         _authError = null;
-        StateHasChanged();
 
         try
         {
@@ -1019,7 +1002,6 @@
         finally
         {
             _authBusy = false;
-            StateHasChanged();
         }
     }
 
@@ -1039,7 +1021,6 @@
         if (WebUser is null) return;
 
         _authBusy = true;
-        StateHasChanged();
 
         try
         {
@@ -1055,7 +1036,6 @@
         finally
         {
             _authBusy = false;
-            StateHasChanged();
         }
     }
 
@@ -1068,6 +1048,5 @@
         _authError = null;
         _verificationCode = "";
         _twoFactorPassword = "";
-        StateHasChanged();
     }
 }

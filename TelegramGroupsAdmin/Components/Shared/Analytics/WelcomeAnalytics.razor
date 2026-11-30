@@ -283,7 +283,6 @@
             return;
 
         _loading = true;
-        StateHasChanged();
 
         try
         {
@@ -307,7 +306,6 @@
         finally
         {
             _loading = false;
-            StateHasChanged();
         }
     }
 

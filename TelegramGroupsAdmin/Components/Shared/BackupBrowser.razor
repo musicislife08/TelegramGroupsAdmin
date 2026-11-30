@@ -354,7 +354,6 @@
     private async Task LoadBackupsAsync()
     {
         _isLoading = true;
-        StateHasChanged();
 
         try
         {
@@ -420,7 +419,6 @@
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
 

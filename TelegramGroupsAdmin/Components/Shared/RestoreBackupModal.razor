@@ -81,7 +81,6 @@
         _selectedFile = file;
         _metadata = null;
         _passphrase = null; // Reset passphrase for new file
-        StateHasChanged();
 
         if (file == null)
         {
@@ -153,8 +152,6 @@
             CleanupTempFile();
             _passphrase = null;
         }
-
-        StateHasChanged();
     }
 
     private async Task RestoreBackup()
@@ -163,7 +160,6 @@
             return;
 
         _isRestoring = true;
-        StateHasChanged();
 
         try
         {
@@ -186,7 +182,6 @@
         {
             Snackbar.Add($"Restore failed: {ex.Message}", Severity.Error);
             _isRestoring = false;
-            StateHasChanged();
         }
     }
 

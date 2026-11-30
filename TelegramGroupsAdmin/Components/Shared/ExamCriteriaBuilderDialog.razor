@@ -159,7 +159,6 @@
     private async Task GenerateCriteria()
     {
         _isGenerating = true;
-        StateHasChanged();
 
         try
         {
@@ -182,7 +181,6 @@
         finally
         {
             _isGenerating = false;
-            StateHasChanged();
         }
     }
 

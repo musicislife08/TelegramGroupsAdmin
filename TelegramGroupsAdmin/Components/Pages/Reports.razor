@@ -179,7 +179,6 @@
     private async Task LoadReportsAsync()
     {
         _loading = true;
-        StateHasChanged();
 
         try
         {
@@ -302,7 +301,6 @@
         finally
         {
             _loading = false;
-            StateHasChanged();
         }
     }
 
@@ -337,14 +335,12 @@
     {
         _selectedTypeFilter = newValue;
         ApplyFilters();
-        StateHasChanged();
     }
 
     private void OnStatusFilterChanged(StatusFilter newValue)
     {
         _selectedStatusFilter = newValue;
         ApplyFilters();
-        StateHasChanged();
     }
 
     private int CalculateReportPriority(Report report)

@@ -149,7 +149,6 @@
     private async Task GeneratePrompt()
     {
         _isGenerating = true;
-        StateHasChanged();
 
         try
         {
@@ -172,7 +171,6 @@
         finally
         {
             _isGenerating = false;
-            StateHasChanged();
         }
     }
 

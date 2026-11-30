@@ -378,7 +378,6 @@
         try
         {
             _pushLoading = true;
-            StateHasChanged();
 
             // Get VAPID public key from server
             var vapidPublicKey = await WebPushService.GetVapidPublicKeyAsync();
@@ -437,7 +436,6 @@
         try
         {
             _pushLoading = true;
-            StateHasChanged();
 
             // Get current endpoint before unsubscribing
             var endpoint = await _pushModule.InvokeAsync<string?>("getCurrentSubscriptionEndpoint");

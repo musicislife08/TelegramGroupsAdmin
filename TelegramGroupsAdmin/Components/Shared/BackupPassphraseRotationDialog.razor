@@ -385,7 +385,6 @@
     private async Task StartRotation()
     {
         _isProcessing = true;
-        StateHasChanged();
 
         try
         {
@@ -425,7 +424,6 @@
         finally
         {
             _isProcessing = false;
-            StateHasChanged();
         }
     }
 
@@ -458,7 +456,6 @@
 
         _isProcessing = true;
         _step = RotationStep.Processing;
-        StateHasChanged();
 
         try
         {
@@ -476,7 +473,6 @@
         finally
         {
             _isProcessing = false;
-            StateHasChanged();
         }
     }
 }

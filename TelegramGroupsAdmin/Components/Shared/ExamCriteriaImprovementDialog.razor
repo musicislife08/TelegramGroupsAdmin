@@ -60,7 +60,6 @@
         if (string.IsNullOrWhiteSpace(_feedback)) return;
 
         _isImproving = true;
-        StateHasChanged();
 
         try
         {
@@ -82,7 +81,6 @@
         finally
         {
             _isImproving = false;
-            StateHasChanged();
         }
     }
 

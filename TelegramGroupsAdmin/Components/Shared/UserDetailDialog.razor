@@ -1157,7 +1157,6 @@
         if (_userDetail == null || _rescanning) return;
 
         _rescanning = true;
-        StateHasChanged();
 
         try
         {
@@ -1181,7 +1180,6 @@
         finally
         {
             _rescanning = false;
-            StateHasChanged();
         }
     }
 
