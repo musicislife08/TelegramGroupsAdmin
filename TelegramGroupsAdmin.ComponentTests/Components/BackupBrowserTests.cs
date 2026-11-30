@@ -127,6 +127,44 @@ public class BackupBrowserTests : BunitContext
         Assert.That(cut.Markup, Does.Not.Contain(newerName));
     }
 
+    /// <summary>
+    /// The folder can change while the previous folder's list is still loading. The older load
+    /// finishing last must not replace the newer folder's list.
+    /// </summary>
+    [Test]
+    public void FolderChangedMidLoad_ShowsOnlyTheNewFolder()
+    {
+        var slowPath = Path.Combine(_directory, HealthyName);
+        File.WriteAllBytes(slowPath, [0x1f, 0x8b]);
+        var slowInspect = new TaskCompletionSource<BackupFileState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _rotator.InspectAsync(slowPath, Arg.Any<CancellationToken>()).Returns(slowInspect.Task);
+
+        var otherDirectory = Directory.CreateTempSubdirectory("tga_browser_other_").FullName;
+        try
+        {
+            const string otherName = "backup_2026-08-01_030000.tar.gz";
+            var otherPath = Path.Combine(otherDirectory, otherName);
+            File.WriteAllBytes(otherPath, [0x1f, 0x8b]);
+            _rotator.InspectAsync(otherPath, Arg.Any<CancellationToken>()).Returns(BackupFileState.Encrypted);
+
+            var cut = Render<BackupBrowser>(p => p.Add(x => x.BackupDirectory, _directory));
+            cut.Render(p => p.Add(x => x.BackupDirectory, otherDirectory));
+            cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(otherName)));
+
+            slowInspect.SetResult(BackupFileState.Encrypted);
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.That(cut.Markup, Does.Contain(otherName), "the new folder's backup stays listed");
+                Assert.That(cut.Markup, Does.Not.Contain(HealthyName), "the old folder's late result is dropped");
+            });
+        }
+        finally
+        {
+            Directory.Delete(otherDirectory, recursive: true);
+        }
+    }
+
     private string BackupFile(string name, BackupFileState state)
     {
         var path = Path.Combine(_directory, name);

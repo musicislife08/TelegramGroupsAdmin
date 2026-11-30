@@ -317,6 +317,10 @@
     private string? _loadedDirectory;
     private int? _loadedVersion;
 
+    // Loads can overlap (a folder change while the previous folder is still loading). Only the
+    // newest load writes its results, so an older one finishing last cannot replace them.
+    private int _loadGeneration;
+
     private List<BackupFileInfo> _backups = [];
     private List<TierGroup> _tierGroups = [];
     private readonly Dictionary<string, BackupRetentionInfo> _backupRetentionInfo = new();
@@ -353,14 +357,16 @@
 
     private async Task LoadBackupsAsync()
     {
+        var generation = ++_loadGeneration;
+        var directory = BackupDirectory;
         _isLoading = true;
 
         try
         {
             // Ensure directory exists
-            if (!Directory.Exists(BackupDirectory))
+            if (!Directory.Exists(directory))
             {
-                Directory.CreateDirectory(BackupDirectory);
+                Directory.CreateDirectory(directory);
                 _backups = [];
                 _unreadableCount = 0;
                 return;
@@ -370,7 +376,7 @@
             // so one bad file never hides the others.
             List<BackupFileInfo> backups = [];
             var unreadable = 0;
-            foreach (var filepath in Directory.GetFiles(BackupDirectory, "*.tar.gz"))
+            foreach (var filepath in Directory.GetFiles(directory, "*.tar.gz"))
             {
                 var state = await ArchiveRotator.InspectAsync(filepath);
                 if (state is not (BackupFileState.Encrypted or BackupFileState.Plain))
@@ -387,6 +393,9 @@
                     IsEncrypted = state == BackupFileState.Encrypted
                 });
             }
+
+            if (generation != _loadGeneration)
+                return;
 
             _unreadableCount = unreadable;
             _backups = backups
@@ -413,12 +422,17 @@
         }
         catch (Exception ex)
         {
+            // A newer load owns the list and the error display; drop this one's failure.
+            if (generation != _loadGeneration)
+                return;
+
             Snackbar.Add($"Failed to load backups: {ex.Message}", Severity.Error);
             _backups = [];
         }
         finally
         {
-            _isLoading = false;
+            if (generation == _loadGeneration)
+                _isLoading = false;
         }
     }
 

@@ -291,6 +291,9 @@ else
     private string? _uploadTempFilePath;
 
     // Backup browser reference
+    // Bumped by the button handlers that change the backup folder. The new value reaches the
+    // browser when Blazor re-renders this component at the end of the handler, so a bump made
+    // outside an event handler would also need a render.
     private int _backupBrowserVersion;
 
     [CascadingParameter] private WebUserIdentity? WebUser { get; set; }
