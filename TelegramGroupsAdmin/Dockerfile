@@ -36,7 +36,7 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && \
 # Served from GitHub's CDN: the previous host (johnvansickle.com) started answering
 # CI runners with a JavaScript bot-challenge page instead of the files.
 # Security: SHA-256 validation against the release's checksums.sha256
-ARG FFMPEG_VERSION=9.0
+ARG FFMPEG_VERSION=9.1
 RUN case "$TARGETPLATFORM" in \
         "linux/amd64") FFMPEG_ARCH="linux64" ;; \
         "linux/arm64") FFMPEG_ARCH="linuxarm64" ;; \
