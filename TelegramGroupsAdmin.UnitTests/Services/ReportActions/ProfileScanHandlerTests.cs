@@ -169,6 +169,27 @@ public class ProfileScanHandlerTests
         Assert.That(result.ActionName, Is.EqualTo("Kick"));
     }
 
+    /// <summary>
+    /// A kick no longer sweeps the user's open reports, so the Kick button must close the alert it
+    /// was pressed on itself.
+    /// </summary>
+    [Test]
+    public async Task KickAsync_Success_ClosesItsOwnAlert()
+    {
+        var alert = CreateTestAlert();
+        _mockReportsRepo.GetProfileScanAlertAsync(TestAlertId, Arg.Any<CancellationToken>())
+            .Returns(alert);
+        _mockModerationService.KickUserFromChatAsync(
+                Arg.Any<KickIntent>(), Arg.Any<CancellationToken>())
+            .Returns(new ModerationResult { Success = true });
+
+        await _handler.KickAsync(TestAlertId, TestExecutor, CancellationToken.None);
+
+        await _mockReportsRepo.Received(1).TryUpdateStatusAsync(
+            TestAlertId, ReportStatus.Reviewed, Arg.Any<string>(),
+            "kick", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     [Test]
     public async Task KickAsync_GlobalAlert_SkipsKickAndReturnsSuccess()
     {

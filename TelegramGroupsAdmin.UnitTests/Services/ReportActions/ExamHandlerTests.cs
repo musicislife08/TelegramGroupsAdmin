@@ -145,6 +145,28 @@ public class ExamHandlerTests
             .DeleteByReportIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// A kick no longer sweeps the user's open reports, so Deny must close the exam review it was
+    /// pressed on itself.
+    /// </summary>
+    [Test]
+    public async Task DenyAsync_Success_ClosesItsOwnReview()
+    {
+        var exam = CreateTestExam();
+        _mockReportsRepo.GetExamResultAsync(TestExamId, Arg.Any<CancellationToken>())
+            .Returns(exam);
+        _mockExamFlowService.DenyExamResultAsync(
+                Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(),
+                Arg.Any<Actor>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
+            .Returns(new ModerationResult { Success = true });
+
+        await _handler.DenyAsync(TestExamId, TestExecutor, CancellationToken.None);
+
+        await _mockReportsRepo.Received(1).TryUpdateStatusAsync(
+            TestExamId, ReportStatus.Reviewed, Arg.Any<string>(),
+            "deny", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     [Test]
     public async Task DenyAsync_AlreadyHandled_ReturnsFailure()
     {
