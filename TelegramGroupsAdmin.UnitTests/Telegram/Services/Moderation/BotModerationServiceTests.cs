@@ -2645,7 +2645,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.Received(1).CloseOpenReportsAsync(
-            user, null, Arg.Any<Actor>(), "Ban", 42, Arg.Any<CancellationToken>());
+            user, Arg.Any<Actor>(), "Ban", 42, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -2684,7 +2684,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.DidNotReceive().CloseOpenReportsAsync(
-            Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(),
+            Arg.Any<UserIdentity>(), Arg.Any<Actor>(),
             Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         await _mockWelcomeCleanupHandler.DidNotReceive().DeleteStrandedWelcomeMessagesAsync(
             Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(), Arg.Any<CancellationToken>());
@@ -2699,7 +2699,7 @@ public class BotModerationServiceTests
         _mockTrustHandler.UntrustAsync(Arg.Any<UserIdentity>(), Arg.Any<Actor>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(UntrustResult.Succeeded());
         _mockReportCleanupHandler.CloseOpenReportsAsync(
-                Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(),
+                Arg.Any<UserIdentity>(), Arg.Any<Actor>(),
                 Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("db down"));
 
@@ -2713,8 +2713,16 @@ public class BotModerationServiceTests
         Assert.That(result.Success, Is.True);
     }
 
-    [Test]
-    public async Task KickUserFromChatAsync_ScopesCleanupToThatChat()
+    private static readonly Actor[] KickExecutors =
+    [
+        Actor.WelcomeFlow,                       // welcome timeout / rules declined
+        Actor.FromWebUser("admin-1", "admin@example.com") // admin kick from a report
+    ];
+
+    // A kick is not a verdict: the user can rejoin, so every open report stays open and an admin
+    // can still escalate it. A report handler closes its own report itself (OriginReportId).
+    [TestCaseSource(nameof(KickExecutors))]
+    public async Task KickUserFromChatAsync_LeavesOpenReportsOpen(Actor executor)
     {
         _mockConfigService.GetEffectiveWelcomeAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(new WelcomeConfig { MaxKicksBeforeBan = 0 });
@@ -2722,22 +2730,54 @@ public class BotModerationServiceTests
                 Arg.Any<Actor>(), Arg.Any<string>(), Arg.Any<KickOptions?>(), Arg.Any<CancellationToken>())
             .Returns(BanResult.Succeeded(chatsAffected: 1, chatsFailed: 0));
 
-        var user = new UserIdentity(555L, "Test", null, "testuser");
+        var user = UserIdentity.ForTest(555L, "Test", username: "testuser");
         var chat = new ChatIdentity(TestChatId, "TestChat");
 
-        await _orchestrator.KickUserFromChatAsync(new KickIntent
+        var result = await _orchestrator.KickUserFromChatAsync(new KickIntent
         {
             User = user,
             Chat = chat,
-            Executor = Actor.WelcomeFlow,
+            Executor = executor,
             Reason = "test",
             OriginReportId = 7
         });
 
-        await _mockReportCleanupHandler.Received(1).CloseOpenReportsAsync(
-            user, chat, Arg.Any<Actor>(), "Kick", 7, Arg.Any<CancellationToken>());
+        Assert.That(result.Success, Is.True);
+        await _mockReportCleanupHandler.DidNotReceiveWithAnyArgs().CloseOpenReportsAsync(
+            default!, default!, default!, default, default);
         await _mockWelcomeCleanupHandler.Received(1).DeleteStrandedWelcomeMessagesAsync(
             user, chat, Arg.Any<Actor>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task KickUserFromChatAsync_EscalatedToBan_ClosesOpenReportsGlobally()
+    {
+        // Enough prior kicks turn the kick into a ban, and a ban is a verdict: reports close.
+        const long userId = 555L;
+        _mockConfigService.GetEffectiveWelcomeAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(new WelcomeConfig { MaxKicksBeforeBan = 3 });
+        _mockTelegramUserRepository.GetKickCountAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(3);
+        _mockBanHandler.BanAsync(Arg.Any<UserIdentity>(), Arg.Any<Actor>(), Arg.Any<string>(),
+                Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns(BanResult.Succeeded(chatsAffected: 1, chatsFailed: 0));
+        _mockTrustHandler.UntrustAsync(Arg.Any<UserIdentity>(), Arg.Any<Actor>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(UntrustResult.Succeeded());
+
+        var user = UserIdentity.ForTest(userId, "Test", username: "testuser");
+
+        var result = await _orchestrator.KickUserFromChatAsync(new KickIntent
+        {
+            User = user,
+            Chat = new ChatIdentity(TestChatId, "TestChat"),
+            Executor = Actor.WelcomeFlow,
+            Reason = "Welcome timeout"
+        });
+
+        Assert.That(result.Success, Is.True);
+        await _mockReportCleanupHandler.Received(1).CloseOpenReportsAsync(
+            user, Actor.WelcomeFlow, "Ban", null, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -2759,7 +2799,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.DidNotReceive().CloseOpenReportsAsync(
-            Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(),
+            Arg.Any<UserIdentity>(), Arg.Any<Actor>(),
             Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         await _mockWelcomeCleanupHandler.DidNotReceive().DeleteStrandedWelcomeMessagesAsync(
             Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(), Arg.Any<CancellationToken>());
@@ -2795,7 +2835,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.Received(1).CloseOpenReportsAsync(
-            user, null, Actor.AutoBan, "Ban", 42, Arg.Any<CancellationToken>());
+            user, Actor.AutoBan, "Ban", 42, Arg.Any<CancellationToken>());
         await _mockWelcomeCleanupHandler.Received(1).DeleteStrandedWelcomeMessagesAsync(
             user, null, Actor.AutoBan, Arg.Any<CancellationToken>());
     }
@@ -2823,7 +2863,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.DidNotReceive().CloseOpenReportsAsync(
-            Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(),
+            Arg.Any<UserIdentity>(), Arg.Any<Actor>(),
             Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         await _mockWelcomeCleanupHandler.DidNotReceive().DeleteStrandedWelcomeMessagesAsync(
             Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(), Arg.Any<CancellationToken>());
@@ -2850,7 +2890,7 @@ public class BotModerationServiceTests
         });
 
         await _mockReportCleanupHandler.DidNotReceive().CloseOpenReportsAsync(
-            Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(),
+            Arg.Any<UserIdentity>(), Arg.Any<Actor>(),
             Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
         await _mockWelcomeCleanupHandler.DidNotReceive().DeleteStrandedWelcomeMessagesAsync(
             Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity>(), Arg.Any<Actor>(), Arg.Any<CancellationToken>());

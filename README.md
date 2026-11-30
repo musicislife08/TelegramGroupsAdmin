@@ -1,7 +1,7 @@
 # TelegramGroupsAdmin
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![.NET 10.0](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
+![.NET 11.0](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet)
 
 **AI-powered Telegram group moderation with advanced content detection, profile scanning, and comprehensive analytics.**
 

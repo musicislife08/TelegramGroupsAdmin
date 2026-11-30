@@ -18,6 +18,7 @@ using TelegramGroupsAdmin.Telegram.Services.Bot;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.Moderation;
 using TelegramGroupsAdmin.Telegram.Services.UserApi;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Telegram.Services.UserApi;
 
@@ -328,7 +329,7 @@ public class ProfileScanServiceNameOnlyTests
         await _moderation.DidNotReceiveWithAnyArgs().BanUserAsync(default!, default);
         await _reports.DidNotReceiveWithAnyArgs().InsertProfileScanAlertAsync(default!, default);
         Assert.That(result.SkipReason, Does.Contain("No User API session"));
-        Assert.That(_logs.Entries, Has.Some.Matches<(LogLevel Level, string Message)>(
+        Assert.That(_logs.Entries, Has.Some.Matches<CapturedLogEntry>(
             e => e.Level == LogLevel.Warning && e.Message.Contains("Name-only")));
     }
 
@@ -477,6 +478,8 @@ public class ProfileScanServiceNameOnlyTests
 
     // ── Concurrent scans of one user act once ──
 
+    private static readonly TimeSpan LockWaitTimeout = TimeSpan.FromSeconds(10);
+
     // A manual rescan (forced) and an automatic scan (not forced) are separate runs, so both can reach
     // the action step at once; the banned / pending-alert re-checks must see the other's action.
 
@@ -488,17 +491,26 @@ public class ProfileScanServiceNameOnlyTests
         NoSession();
         var banned = false;
         _users.IsBannedAsync(UserId, Arg.Any<CancellationToken>()).Returns(_ => Volatile.Read(ref banned));
+        var actionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseAction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _moderation.BanUserAsync(Arg.Any<BanIntent>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>
             {
-                await Task.Delay(200);
+                actionStarted.TrySetResult();
+                await releaseAction.Task;
                 Volatile.Write(ref banned, true);
                 return new ModerationResult { Success = true };
             });
 
-        await Task.WhenAll(
+        var scans = Task.WhenAll(
             _sut.ScanUserProfileAsync(Named, Chat, CancellationToken.None, forceRescan: true, origin: ProfileScanOrigin.Manual),
             _sut.ScanUserProfileAsync(Named, Chat, CancellationToken.None, origin: ProfileScanOrigin.Rescan));
+
+        // Hold the first ban open until the second run is queued on the user's action lock.
+        await actionStarted.Task.WaitAsync(LockWaitTimeout);
+        await AsyncWait.UntilAsync(() => _sut.ActionLockHolders(UserId) == 2, LockWaitTimeout);
+        releaseAction.SetResult();
+        await scans;
 
         await _moderation.ReceivedWithAnyArgs(1).BanUserAsync(default!, default);
         Assert.That(_sut.ActionLockCount, Is.Zero, "the user's lock entry is removed once both runs leave");
@@ -513,30 +525,28 @@ public class ProfileScanServiceNameOnlyTests
         var pending = false;
         _reports.HasPendingProfileScanAlertAsync(UserId, Arg.Any<long?>(), Arg.Any<CancellationToken>())
             .Returns(_ => Volatile.Read(ref pending));
+        var actionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseAction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _reports.InsertProfileScanAlertAsync(Arg.Any<ProfileScanAlertRecord>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>
             {
-                await Task.Delay(200);
+                actionStarted.TrySetResult();
+                await releaseAction.Task;
                 Volatile.Write(ref pending, true);
                 return 1L;
             });
 
-        await Task.WhenAll(
+        var scans = Task.WhenAll(
             _sut.ScanUserProfileAsync(Named, Chat, CancellationToken.None, forceRescan: true, origin: ProfileScanOrigin.Manual),
             _sut.ScanUserProfileAsync(Named, Chat, CancellationToken.None, origin: ProfileScanOrigin.Rescan));
 
+        // Hold the first alert insert open until the second run is queued on the user's action lock.
+        await actionStarted.Task.WaitAsync(LockWaitTimeout);
+        await AsyncWait.UntilAsync(() => _sut.ActionLockHolders(UserId) == 2, LockWaitTimeout);
+        releaseAction.SetResult();
+        await scans;
+
         await _reports.ReceivedWithAnyArgs(1).InsertProfileScanAlertAsync(default!, default);
         Assert.That(_sut.ActionLockCount, Is.Zero, "the user's lock entry is removed once both runs leave");
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
     }
 }

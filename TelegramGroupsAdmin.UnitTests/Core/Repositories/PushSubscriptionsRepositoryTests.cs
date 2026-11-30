@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -6,6 +5,7 @@ using TelegramGroupsAdmin.Core.Http;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Core.Repositories;
 using TelegramGroupsAdmin.Data;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Core.Repositories;
 
@@ -31,17 +31,7 @@ public class PushSubscriptionsRepositoryTests
         Assert.That(ex!.Message, Is.EqualTo(PushEndpointPolicy.RejectedMessage));
         await contextFactory.DidNotReceiveWithAnyArgs().CreateDbContextAsync(default);
         var warning = logs.Entries.SingleOrDefault(e => e.Level == LogLevel.Warning);
-        Assert.That(warning.Message, Is.Not.Null.And.Contains(reasonFragment).IgnoreCase.And.Contains("u1"));
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, formatter(state, exception)));
+        Assert.That(warning, Is.Not.Null, "expected exactly one warning");
+        Assert.That(warning!.Message, Does.Contain(reasonFragment).IgnoreCase.And.Contains("u1"));
     }
 }

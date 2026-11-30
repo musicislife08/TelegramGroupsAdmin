@@ -72,23 +72,17 @@ public class ReportsRepository : IReportsRepository
 
     public async Task<List<ReportBase>> GetPendingForUserAsync(
         long userId,
-        long? chatId = null,
         CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var query = context.EnrichedReports
+        var views = await context.EnrichedReports
             .AsNoTracking()
             .Where(r => r.Status == (int)ReportStatus.Pending)
             .Where(r => r.ContentUserId == userId
                         || r.SuspectedUserId == userId
                         || r.ExamUserId == userId
-                        || r.ProfileUserId == userId);
-
-        if (chatId.HasValue)
-            query = query.Where(r => r.ChatId == chatId.Value);
-
-        var views = await query
+                        || r.ProfileUserId == userId)
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 

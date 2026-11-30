@@ -575,6 +575,16 @@ public sealed class ProfileScanService(
         }
     }
 
+    /// <summary>
+    /// Runs holding or queued on one user's action lock (test hook: lets a test release a gated
+    /// action only once the competing run is provably waiting on the lock).
+    /// </summary>
+    internal int ActionLockHolders(long userId)
+    {
+        lock (_actionLocksGuard)
+            return _actionLocks.TryGetValue(userId, out var entry) ? entry.Holders : 0;
+    }
+
     /// <summary>Users with an action step running or waiting (test hook for lock cleanup).</summary>
     internal int ActionLockCount
     {

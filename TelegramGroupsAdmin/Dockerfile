@@ -8,7 +8,7 @@
 # Stage 1: Dependencies - Download heavy binaries (cached separately)
 # This stage rarely changes, providing excellent cache reuse
 # -----------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS dependencies
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS dependencies
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
@@ -36,7 +36,7 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && \
 # Served from GitHub's CDN: the previous host (johnvansickle.com) started answering
 # CI runners with a JavaScript bot-challenge page instead of the files.
 # Security: SHA-256 validation against the release's checksums.sha256
-ARG FFMPEG_VERSION=9.0
+ARG FFMPEG_VERSION=9.1
 RUN case "$TARGETPLATFORM" in \
         "linux/amd64") FFMPEG_ARCH="linux64" ;; \
         "linux/arm64") FFMPEG_ARCH="linuxarm64" ;; \
@@ -76,7 +76,7 @@ RUN wget -q https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.ft
 # Separate stage to cache these heavy system packages
 # Builds for target platform by default (no --platform flag needed)
 # -----------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS tesseract-env
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS tesseract-env
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
@@ -96,7 +96,7 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && \
 # Restore .NET dependencies with BuildKit cache mounts for speed
 # Cross-compilation happens here: build on BUILDPLATFORM, target TARGETPLATFORM
 # -----------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS restore
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS restore
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
@@ -135,7 +135,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages,sharing=locked \
 # Cross-compile: build on fast BUILDPLATFORM (AMD64), output for TARGETPLATFORM
 # This eliminates QEMU overhead for ARM64 builds!
 # -----------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
 ARG BUILD_CONFIGURATION=Release
 ARG TARGETPLATFORM
@@ -174,7 +174,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages,sharing=locked \
 # Stage 5: Runtime (Ubuntu Chiseled - minimal attack surface)
 # Final production image with only runtime dependencies
 # -----------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
 
 # Arguments for user/group ID customization
 ARG PUID=1654

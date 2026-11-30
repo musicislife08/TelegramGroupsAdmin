@@ -78,6 +78,34 @@ public class ProfileScanHandlerTests
     }
 
     [Test]
+    public async Task BanAsync_UserTimedOutOfWelcome_StillBans()
+    {
+        // The welcome timeout kicked the user, but a kick is not a verdict: the admin's stricter
+        // Ban must still go through (unlike Allow, which just dismisses for a timed-out user).
+        var alert = CreateTestAlert();
+        _mockReportsRepo.GetProfileScanAlertAsync(TestAlertId, Arg.Any<CancellationToken>())
+            .Returns(alert);
+        _mockWelcomeRepo.GetByUserAndChatAsync(TestUserId, TestChatId, Arg.Any<CancellationToken>())
+            .Returns(new WelcomeResponse(
+                Id: 1, ChatId: TestChatId, UserId: TestUserId,
+                Username: "testuser", WelcomeMessageId: 100,
+                Response: WelcomeResponseType.Timeout,
+                RespondedAt: DateTimeOffset.UtcNow,
+                DmSent: false, DmFallback: false,
+                CreatedAt: DateTimeOffset.UtcNow.AddMinutes(-10),
+                TimeoutJobId: null));
+        _mockModerationService.BanUserAsync(Arg.Any<BanIntent>(), Arg.Any<CancellationToken>())
+            .Returns(new ModerationResult { Success = true, ChatsAffected = 1 });
+
+        var result = await _handler.BanAsync(TestAlertId, TestExecutor, CancellationToken.None);
+
+        Assert.That(result.Success, Is.True);
+        await _mockModerationService.Received(1).BanUserAsync(
+            Arg.Is<BanIntent>(i => i!.User.Id == TestUserId && i.OriginReportId == TestAlertId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task BanAsync_AlertNotFound_ReturnsFailure()
     {
         _mockReportsRepo.GetProfileScanAlertAsync(TestAlertId, Arg.Any<CancellationToken>())
@@ -139,6 +167,27 @@ public class ProfileScanHandlerTests
 
         Assert.That(result.Success, Is.True);
         Assert.That(result.ActionName, Is.EqualTo("Kick"));
+    }
+
+    /// <summary>
+    /// A kick no longer sweeps the user's open reports, so the Kick button must close the alert it
+    /// was pressed on itself.
+    /// </summary>
+    [Test]
+    public async Task KickAsync_Success_ClosesItsOwnAlert()
+    {
+        var alert = CreateTestAlert();
+        _mockReportsRepo.GetProfileScanAlertAsync(TestAlertId, Arg.Any<CancellationToken>())
+            .Returns(alert);
+        _mockModerationService.KickUserFromChatAsync(
+                Arg.Any<KickIntent>(), Arg.Any<CancellationToken>())
+            .Returns(new ModerationResult { Success = true });
+
+        await _handler.KickAsync(TestAlertId, TestExecutor, CancellationToken.None);
+
+        await _mockReportsRepo.Received(1).TryUpdateStatusAsync(
+            TestAlertId, ReportStatus.Reviewed, Arg.Any<string>(),
+            "kick", Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

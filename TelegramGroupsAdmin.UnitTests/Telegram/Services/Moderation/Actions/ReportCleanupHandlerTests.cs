@@ -41,7 +41,7 @@ public class ReportCleanupHandlerTests
     public async Task CloseOpenReportsAsync_ClosesEveryPendingReport()
     {
         _reportsRepository
-            .GetPendingForUserAsync(TestUser.Id, null, Arg.Any<CancellationToken>())
+            .GetPendingForUserAsync(TestUser.Id, Arg.Any<CancellationToken>())
             .Returns([Report(1, ReportType.ExamResult), Report(2, ReportType.ProfileScanAlert)]);
         _reportsRepository
             .TryUpdateStatusAsync(Arg.Any<long>(), Arg.Any<ReportStatus>(), Arg.Any<string>(),
@@ -49,7 +49,7 @@ public class ReportCleanupHandlerTests
             .Returns(true);
 
         var closed = await _sut.CloseOpenReportsAsync(
-            TestUser, chat: null, TestExecutor, "Ban", excludeReportId: null);
+            TestUser, TestExecutor, "Ban", excludeReportId: null);
 
         Assert.That(closed, Is.EqualTo(2));
         await _reportsRepository.Received(1).TryUpdateStatusAsync(
@@ -62,7 +62,7 @@ public class ReportCleanupHandlerTests
     public async Task CloseOpenReportsAsync_SkipsTheOriginatingReport()
     {
         _reportsRepository
-            .GetPendingForUserAsync(TestUser.Id, null, Arg.Any<CancellationToken>())
+            .GetPendingForUserAsync(TestUser.Id, Arg.Any<CancellationToken>())
             .Returns([Report(1, ReportType.ProfileScanAlert), Report(2, ReportType.ExamResult)]);
         _reportsRepository
             .TryUpdateStatusAsync(Arg.Any<long>(), Arg.Any<ReportStatus>(), Arg.Any<string>(),
@@ -70,7 +70,7 @@ public class ReportCleanupHandlerTests
             .Returns(true);
 
         var closed = await _sut.CloseOpenReportsAsync(
-            TestUser, chat: null, TestExecutor, "Ban", excludeReportId: 1);
+            TestUser, TestExecutor, "Ban", excludeReportId: 1);
 
         Assert.That(closed, Is.EqualTo(1));
         await _reportsRepository.DidNotReceive().TryUpdateStatusAsync(
@@ -82,7 +82,7 @@ public class ReportCleanupHandlerTests
     public async Task CloseOpenReportsAsync_LostRaceIsNotCounted()
     {
         _reportsRepository
-            .GetPendingForUserAsync(TestUser.Id, null, Arg.Any<CancellationToken>())
+            .GetPendingForUserAsync(TestUser.Id, Arg.Any<CancellationToken>())
             .Returns([Report(1, ReportType.ExamResult)]);
         _reportsRepository
             .TryUpdateStatusAsync(Arg.Any<long>(), Arg.Any<ReportStatus>(), Arg.Any<string>(),
@@ -90,22 +90,8 @@ public class ReportCleanupHandlerTests
             .Returns(false);
 
         var closed = await _sut.CloseOpenReportsAsync(
-            TestUser, chat: null, TestExecutor, "Ban", excludeReportId: null);
+            TestUser, TestExecutor, "Ban", excludeReportId: null);
 
         Assert.That(closed, Is.Zero, "an admin who won the race keeps ownership of the row");
-    }
-
-    [Test]
-    public async Task CloseOpenReportsAsync_WithChat_ScopesTheLookup()
-    {
-        _reportsRepository
-            .GetPendingForUserAsync(TestUser.Id, TestChat.Id, Arg.Any<CancellationToken>())
-            .Returns([]);
-
-        await _sut.CloseOpenReportsAsync(
-            TestUser, TestChat, TestExecutor, "Kick", excludeReportId: null);
-
-        await _reportsRepository.Received(1)
-            .GetPendingForUserAsync(TestUser.Id, TestChat.Id, Arg.Any<CancellationToken>());
     }
 }
