@@ -229,7 +229,9 @@
 </MudStack>
 
 @code {
-    private bool _loading;
+    // Starts true: the first load runs after the time zone lookup, and nothing renders between
+    // that lookup and the end of the load, so the progress bar has to be up from the first render.
+    private bool _loading = true;
     private DateTimeOffset? _startDate;
     private DateTimeOffset? _endDate;
     private string _timeZoneId = "America/New_York"; // Default timezone
