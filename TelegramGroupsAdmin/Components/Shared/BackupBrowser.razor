@@ -307,6 +307,16 @@
     [Parameter] public string BackupDirectory { get; set; } = "/data/backups";
     [Parameter] public EventCallback<BackupFileInfo> OnRestoreRequested { get; set; }
 
+    /// <summary>
+    /// Bumped by the parent after it changes the backup folder (a new backup, a passphrase
+    /// rotation). A parameter change reloads the list inside this component's own lifecycle, so
+    /// Blazor renders the result; a parent calling a method on this component would not.
+    /// </summary>
+    [Parameter] public int RefreshVersion { get; set; }
+
+    private string? _loadedDirectory;
+    private int? _loadedVersion;
+
     private List<BackupFileInfo> _backups = [];
     private List<TierGroup> _tierGroups = [];
     private readonly Dictionary<string, BackupRetentionInfo> _backupRetentionInfo = new();
@@ -331,14 +341,17 @@
         public List<BackupFileInfo> Backups { get; init; } = [];
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         if (WebUser is null) return;
+        if (BackupDirectory == _loadedDirectory && RefreshVersion == _loadedVersion) return;
 
+        _loadedDirectory = BackupDirectory;
+        _loadedVersion = RefreshVersion;
         await LoadBackupsAsync();
     }
 
-    public async Task LoadBackupsAsync()
+    private async Task LoadBackupsAsync()
     {
         _isLoading = true;
         StateHasChanged();

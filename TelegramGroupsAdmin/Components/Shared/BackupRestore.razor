@@ -177,7 +177,7 @@ else
 
         <!-- Backup Browser Section -->
         <MudItem xs="12">
-            <BackupBrowser BackupDirectory="@_currentBackupDirectory" OnRestoreRequested="RestoreFromBrowser" @ref="_backupBrowser" />
+            <BackupBrowser BackupDirectory="@_currentBackupDirectory" OnRestoreRequested="RestoreFromBrowser" RefreshVersion="@_backupBrowserVersion" />
         </MudItem>
 
         <!-- Backup Configuration Section -->
@@ -291,7 +291,7 @@ else
     private string? _uploadTempFilePath;
 
     // Backup browser reference
-    private BackupBrowser? _backupBrowser;
+    private int _backupBrowserVersion;
 
     [CascadingParameter] private WebUserIdentity? WebUser { get; set; }
 
@@ -434,8 +434,7 @@ else
         }
 
         // The dialog can repair or delete backups even when it is then cancelled
-        if (_backupBrowser != null)
-            await _backupBrowser.LoadBackupsAsync();
+        _backupBrowserVersion++;
     }
 
     private async Task CreateManualBackup()
@@ -471,10 +470,7 @@ else
             Snackbar.Add(message, Severity.Success);
 
             // Refresh backup browser to show new file
-            if (_backupBrowser != null)
-            {
-                await _backupBrowser.LoadBackupsAsync();
-            }
+            _backupBrowserVersion++;
         }
         catch (Exception ex)
         {

@@ -90,6 +90,43 @@ public class BackupBrowserTests : BunitContext
         });
     }
 
+    /// <summary>
+    /// BackupRestore refreshes the browser after it creates a backup or the passphrase dialog
+    /// closes, by bumping <c>RefreshVersion</c>. That refresh comes from the parent, not from an
+    /// event inside the browser.
+    /// </summary>
+    [Test]
+    public void ParentRequestedRefresh_ShowsABackupWrittenSinceTheLastLoad()
+    {
+        const string newerName = "backup_2026-07-01_030000.tar.gz";
+        BackupFile(HealthyName, BackupFileState.Encrypted);
+        var cut = Render<BackupBrowser>(p => p.Add(x => x.BackupDirectory, _directory));
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(HealthyName)));
+
+        BackupFile(newerName, BackupFileState.Encrypted);
+        cut.Render(p => p.Add(x => x.RefreshVersion, 1));
+
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(newerName)));
+    }
+
+    /// <summary>
+    /// The parent re-renders for unrelated reasons (a snackbar, a field edit). Only a new
+    /// <c>RefreshVersion</c> or folder reloads the list.
+    /// </summary>
+    [Test]
+    public void UnchangedParameters_DoNotReloadTheList()
+    {
+        const string newerName = "backup_2026-07-01_030000.tar.gz";
+        BackupFile(HealthyName, BackupFileState.Encrypted);
+        var cut = Render<BackupBrowser>(p => p.Add(x => x.BackupDirectory, _directory));
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(HealthyName)));
+
+        BackupFile(newerName, BackupFileState.Encrypted);
+        cut.Render(p => p.Add(x => x.BackupDirectory, _directory));
+
+        Assert.That(cut.Markup, Does.Not.Contain(newerName));
+    }
+
     private string BackupFile(string name, BackupFileState state)
     {
         var path = Path.Combine(_directory, name);
