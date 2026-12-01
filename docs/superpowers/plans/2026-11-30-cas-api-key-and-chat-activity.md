@@ -577,3 +577,24 @@ Expected: all pass. (CI runs the full integration and E2E suites.)
   The key to use is `CAS_KEY` in `~/.env`. Do not print it, log it, or commit it.
 
 - [ ] **Step 3: Report** the test totals and the three UI results to Kass. Stop there; pushing and opening the PR wait for his go-ahead.
+
+---
+
+## Review follow-ups (approved by Kass on PR #588, 2026-11-30)
+
+Added after the PR's automated review, each test-first as its own commit. These change behaviour the
+spec described, so they are recorded here; the spec stays as written.
+
+1. **Refuse a key that cannot form an HTTP header.** `SaveCasApiKeyAsync` throws `ArgumentException` for a
+   key containing anything outside printable ASCII `!`..`~` after trimming (spaces, line breaks, control
+   characters, non-ASCII). The message does not echo the key. Test:
+   `ConfigServiceTests.SaveCasApiKeyAsync_KeyThatCannotFormAHeader_ThrowsAndDoesNotSave`.
+2. **A rejected key is an error, not a warning.** On 401 or 403 `CasCheckService` logs one Error
+   ("CAS rejected the saved API key…") instead of the generic fail-open Warning. Still fails open, still
+   not cached. This replaces the spec's "Key rejected: no new behaviour". Tests:
+   `CasCheckServiceTests.CheckUserAsync_ApiRejectsKey_LogsOneErrorAndFailsOpen`,
+   `CheckUserAsync_ApiReturns500_LogsWarningNotError`.
+3. **Soft-deleted chats are left alone.** `SetBotAdminStateAsync` ignores rows with `is_deleted = true`.
+   Anchor: `Test Group` (`-100086877127767`, untouched canonical soft-deleted row), pinned as
+   `GoldenDatasetConstants.ChatActivity.SoftDeletedChatId`. Test:
+   `ManagedChatsRepositoryBotAdminStateTests.SetBotAdminStateAsync_SoftDeletedChat_ReportsNoChangeAndLeavesRowAlone`.
