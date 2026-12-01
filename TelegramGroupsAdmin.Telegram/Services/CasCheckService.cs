@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -20,6 +21,9 @@ public class CasCheckService : ICasCheckService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HybridCache _cache;
     private readonly IServiceScopeFactory _scopeFactory;
+
+    /// <summary>Message of the failure thrown when the CAS API refuses the saved key (401/403).</summary>
+    private const string KeyRejectedMessage = "CAS API rejected the API key";
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
     private static readonly HybridCacheEntryOptions CacheOptions = new() { Expiration = CacheDuration };
@@ -75,7 +79,17 @@ public class CasCheckService : ICasCheckService
         catch (InvalidOperationException ex) when (ex.Message.StartsWith("CAS API"))
         {
             // API failure - fail open (don't cache, retry next time)
-            _logger.LogWarning(ex, "CAS check failed for {User}, failing open", user.ToLogDebug());
+            if (ex.Message == KeyRejectedMessage)
+            {
+                // Not a transient outage: nothing fixes this until an operator saves a valid key.
+                _logger.LogError(
+                    "CAS rejected the saved API key; CAS checks are failing open until a valid key is saved (check for {User} skipped)",
+                    user.ToLogDebug());
+            }
+            else
+            {
+                _logger.LogWarning(ex, "CAS check failed for {User}, failing open", user.ToLogDebug());
+            }
             return new CasCheckResult(false, null);
         }
     }
@@ -119,6 +133,11 @@ public class CasCheckService : ICasCheckService
             _logger.LogDebug("CAS check for {User}: Calling {ApiUrl}", user.ToLogDebug(), apiUrl);
 
             using var response = await httpClient.SendAsync(request, timeoutCts.Token);
+
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                throw new InvalidOperationException(KeyRejectedMessage);
+            }
 
             if (!response.IsSuccessStatusCode)
             {

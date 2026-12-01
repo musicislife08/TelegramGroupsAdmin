@@ -462,13 +462,45 @@ public class CasCheckServiceTests
         foreach (var userId in new long[] { 705, 706, 707 })
             await _service.CheckUserAsync(UserIdentity.ForTest(userId), CreateCasConfig());
 
-        var warnings = _mockLogger.ReceivedCalls()
-            .Count(call => call.GetMethodInfo().Name == nameof(ILogger.Log)
-                           && (LogLevel)call.GetArguments()[0]! == LogLevel.Warning);
+        var warnings = CountLogs(LogLevel.Warning);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_mockServer.LogEntries, Is.Empty);
             Assert.That(warnings, Is.EqualTo(3));
+        }
+    }
+
+    /// <summary>
+    /// A rejected key must be told apart from "CAS is down": it is logged as an error naming the key,
+    /// because nothing will fix it until an operator saves a valid one.
+    /// </summary>
+    [TestCase(401)]
+    [TestCase(403)]
+    public async Task CheckUserAsync_ApiRejectsKey_LogsOneErrorAndFailsOpen(int statusCode)
+    {
+        StubCheck(statusCode, """{"ok":false,"error_code":401,"description":"Invalid API key"}""");
+
+        var result = await _service.CheckUserAsync(UserIdentity.ForTest(710 + statusCode), CreateCasConfig());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsBanned, Is.False);
+            Assert.That(CountLogs(LogLevel.Error), Is.EqualTo(1));
+            Assert.That(CountLogs(LogLevel.Warning), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task CheckUserAsync_ApiReturns500_LogsWarningNotError()
+    {
+        StubCheck(500, "oops");
+
+        await _service.CheckUserAsync(UserIdentity.ForTest(720), CreateCasConfig());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CountLogs(LogLevel.Error), Is.Zero);
+            Assert.That(CountLogs(LogLevel.Warning), Is.EqualTo(1));
         }
     }
 
@@ -514,6 +546,11 @@ public class CasCheckServiceTests
     #endregion
 
     #region Helper Methods
+
+    private int CountLogs(LogLevel level) =>
+        _mockLogger.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(ILogger.Log)
+                           && (LogLevel)call.GetArguments()[0]! == level);
 
     private void StubCheck(int statusCode, string body) =>
         _mockServer
