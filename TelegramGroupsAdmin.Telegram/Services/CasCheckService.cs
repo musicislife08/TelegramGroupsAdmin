@@ -43,7 +43,18 @@ public class CasCheckService : ICasCheckService
 
         // The CAS API refuses every request without the operator's Combot API key. Read it before
         // touching the cache: a skipped check must not be cached, so checks start as soon as a key is saved.
-        var apiKey = await GetApiKeyAsync(cancellationToken);
+        string? apiKey;
+        try
+        {
+            apiKey = await GetApiKeyAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fail open like every other CAS failure: a key store problem must not break the join flow.
+            _logger.LogWarning(ex, "Could not read the CAS API key; skipping check for {User}", user.ToLogDebug());
+            return new CasCheckResult(false, null);
+        }
+
         if (apiKey == null)
         {
             _logger.LogWarning("CAS is enabled but no API key is saved; skipping check for {User}", user.ToLogDebug());

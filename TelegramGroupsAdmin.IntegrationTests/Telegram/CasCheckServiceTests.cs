@@ -472,6 +472,28 @@ public class CasCheckServiceTests
         }
     }
 
+    /// <summary>
+    /// A failure reading the key (database down, undecryptable store) must fail open like every other
+    /// CAS failure, not throw into the join flow.
+    /// </summary>
+    [Test]
+    public async Task CheckUserAsync_KeyReadThrows_FailsOpenWithoutCallingApi()
+    {
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>())
+            .Returns<string?>(_ => throw new InvalidOperationException("database unavailable"));
+        StubCheck(200, """{"ok": true, "result": {"offenses": 2}}""");
+
+        CasCheckResult? result = null;
+        Assert.DoesNotThrowAsync(async () =>
+            result = await _service.CheckUserAsync(UserIdentity.ForTest(709), CreateCasConfig()));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.IsBanned, Is.False);
+            Assert.That(_mockServer.LogEntries, Is.Empty);
+        }
+    }
+
     [Test]
     public async Task CheckUserAsync_ApiReturns401_FailsOpenAndIsNotCached()
     {
