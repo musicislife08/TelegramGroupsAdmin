@@ -4,6 +4,7 @@ using MudBlazor;
 using MudBlazor.Services;
 using NSubstitute;
 using TelegramGroupsAdmin.Components.Shared;
+using TelegramGroupsAdmin.Components.Shared.Settings;
 using TelegramGroupsAdmin.Configuration;
 using TelegramGroupsAdmin.Configuration.Services;
 using TelegramGroupsAdmin.Core.Services;
@@ -105,6 +106,42 @@ public class WelcomeSystemConfigTests : WelcomeSystemConfigTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.That(cut.Markup, Does.Contain("Welcome Message System"));
+        });
+    }
+
+    [Test]
+    public void GlobalView_ShowsCasKeyField()
+    {
+        var cut = Render<WelcomeSystemConfig>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindComponents<CasApiKeySettings>(), Has.Count.EqualTo(1));
+            Assert.That(cut.Markup, Does.Not.Contain("The CAS API key is set in the global settings."));
+        });
+    }
+
+    [Test]
+    public void PerChatView_ShowsPointerLineAndNoKeyField()
+    {
+        var testChat = new ManagedChatRecord(
+            Identity: new ChatIdentity(123456L, "Test Chat"),
+            ChatType: ManagedChatType.Supergroup,
+            BotStatus: BotChatStatus.Administrator,
+            IsAdmin: true,
+            AddedAt: DateTimeOffset.UtcNow,
+            IsActive: true,
+            IsDeleted: false,
+            LastSeenAt: null,
+            SettingsJson: null,
+            ChatIconPath: null);
+        var cut = Render<WelcomeSystemConfig>(p => p
+            .Add(x => x.Chat, testChat));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Markup, Does.Contain("The CAS API key is set in the global settings."));
+            Assert.That(cut.FindComponents<CasApiKeySettings>(), Is.Empty);
         });
     }
 
