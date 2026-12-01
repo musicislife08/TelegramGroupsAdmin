@@ -295,6 +295,44 @@ public class ConfigServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// The key goes straight into an HTTP Authorization header. A key that cannot form a valid header
+    /// would make every CAS check fail open, so it is refused at save time instead of stored.
+    /// </summary>
+    [TestCase("cas key")]
+    [TestCase("cas\nkey")]
+    [TestCase("cas\tkey")]
+    [TestCase("ключ")]
+    public void SaveCasApiKeyAsync_KeyThatCannotFormAHeader_ThrowsAndDoesNotSave(string apiKey)
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.NotStored());
+
+        var ex = Assert.ThrowsAsync<ArgumentException>(async () =>
+            await _sut.SaveCasApiKeyAsync(apiKey, actor));
+
+        Assert.That(ex!.Message, Does.Not.Contain(apiKey), "the rejected key must not be echoed");
+        _systemRepo.DidNotReceiveWithAnyArgs().SaveApiKeysAsync(default!);
+        _audit.DidNotReceiveWithAnyArgs().LogEventAsync(default, default!, default, default);
+    }
+
+    /// <summary>
+    /// Control characters, as its own test: the test adapter silently drops a TestCase whose
+    /// argument contains one.
+    /// </summary>
+    [Test]
+    public void SaveCasApiKeyAsync_KeyWithControlCharacter_ThrowsAndDoesNotSave()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        var apiKey = "cas" + (char)1 + "key";
+
+        Assert.ThrowsAsync<ArgumentException>(async () =>
+            await _sut.SaveCasApiKeyAsync(apiKey, actor));
+
+        _systemRepo.DidNotReceiveWithAnyArgs().SaveApiKeysAsync(default!);
+    }
+
     [Test]
     public void SaveCasApiKeyAsync_StoredKeysUndecryptable_ThrowsAndDoesNotSave()
     {

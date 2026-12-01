@@ -96,7 +96,8 @@ public interface IConfigService
 
     /// <summary>
     /// Store the Combot API key for CAS (trimmed); null or blank clears it. Changes only the CAS key.
-    /// Throws <see cref="InvalidOperationException"/> when the stored keys cannot be read, rather than overwrite them.
+    /// Throws <see cref="InvalidOperationException"/> when the stored keys cannot be read, rather than overwrite them,
+    /// and <see cref="ArgumentException"/> for a key that cannot form an HTTP header (spaces, line breaks, non-ASCII).
     /// </summary>
     Task SaveCasApiKeyAsync(string? apiKey, Actor initiator, CancellationToken ct = default);
 

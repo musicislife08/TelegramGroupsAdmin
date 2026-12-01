@@ -337,13 +337,22 @@ public class ConfigService(
 
     public async Task SaveCasApiKeyAsync(string? apiKey, Actor initiator, CancellationToken ct = default)
     {
+        var trimmedKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+
+        // The key is sent as an HTTP Authorization header. One that cannot form a valid header would make
+        // every CAS check fail open, so refuse it here. The message must not echo the key.
+        if (trimmedKey != null && trimmedKey.Any(c => c is < '!' or > '~'))
+            throw new ArgumentException(
+                "The CAS API key must contain only printable ASCII characters, with no spaces or line breaks.",
+                nameof(apiKey));
+
         // Strict read: a lenient read returns null for undecryptable keys, and saving over that would wipe them.
         var stored = await systemConfigRepository.ReadApiKeysAsync(ct);
         if (stored.Status == ApiKeysReadStatus.Undecryptable)
             throw new InvalidOperationException("Stored API keys cannot be read; refusing to overwrite them.");
 
         var apiKeys = stored.Keys ?? new ApiKeysConfig();
-        apiKeys.Cas = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        apiKeys.Cas = trimmedKey;
         await systemConfigRepository.SaveApiKeysAsync(apiKeys, ct);
 
         // Audit value MUST NOT contain the key — only whether one is configured.
