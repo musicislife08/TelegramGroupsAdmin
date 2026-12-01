@@ -49,7 +49,7 @@ TGA connects to several external services to provide its detection and moderatio
 
 **What it does for you:** Checks every new user who joins your groups against the [CAS global spam database](https://cas.chat). This catches known spammers the moment they join, before they can send a single message.
 
-**Do you need to configure it?** No — CAS is enabled by default as a join-time check. No API key required.
+**Do you need to configure it?** Yes — CAS requires a Combot API key. Get one at [cas.chat/api](https://cas.chat/api), then save it in **Settings** -> **Welcome** -> **Security on Join** -> **CAS**. The key is stored encrypted and applies to every group. While CAS is enabled with no key saved, the check is skipped and the CAS panel shows a warning.
 
 **What happens if it's unavailable:** The CAS check is skipped for that join event. TGA still evaluates the user through its other detection checks. CAS uses a fail-open design — a temporary outage won't block legitimate users from joining.
 

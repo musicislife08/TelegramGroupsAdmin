@@ -295,6 +295,7 @@ Security checks run for **all new members regardless of whether the welcome syst
 #### CAS (Combot Anti-Spam)
 
 - Automatically bans users listed in the Combot Anti-Spam database (known spammers)
+- Requires a Combot API key, set once in the global welcome settings (not per chat)
 - Configurable API URL, timeout, and user agent
 - Enable/disable per chat
 
@@ -396,7 +397,7 @@ Click **View Details** on any chat to see:
 
 [Screenshot: Chat health details panel]
 
-For a complete guide to health statuses, checks, the 3-strike rule, and troubleshooting, see **[Chat Health Monitoring](03-chat-health.md)**.
+For a complete guide to health statuses, checks, active and inactive groups, and troubleshooting, see **[Chat Health Monitoring](03-chat-health.md)**.
 
 ---
 

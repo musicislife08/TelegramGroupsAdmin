@@ -28,19 +28,28 @@ TGA runs these checks on each group every 30 minutes:
 | **Can promote members** | Required for managing user permissions during welcome exam and profile scan gates. |
 | **Invite link is valid** | TGA checks that the group's invite link is accessible for user verification features. |
 
-## The 3-Strike Rule
+## Active and Inactive Groups
 
-If TGA cannot reach a group three times in a row, it automatically marks that group as **inactive**. This prevents TGA from wasting resources trying to moderate a group it can't access.
+A group is **active** when the bot is an admin there, and **inactive** when it is not. Each health check writes down what Telegram said:
+
+| What Telegram says | Result |
+|---|---|
+| The bot is an admin | The group is active |
+| The bot is a plain member, was removed, or the group no longer exists | The group is inactive |
+| No answer (timeout, network problem, Telegram outage, rate limit) | Nothing changes |
+
+A network problem or a Telegram outage never marks a group inactive. Only a definite answer from Telegram changes the flag.
 
 **What inactive means:**
-- TGA stops trying to moderate messages in that group
+- TGA stops running spam detection on new messages in that group
 - The group appears dimmed on the Chat Management page
-- Health checks continue at a reduced frequency
+- Health checks keep running on the normal schedule
+- Owners are notified with the line "Spam detection is off for this chat"
 
 **How to reactivate:**
 1. Fix the underlying issue (re-add the bot to the group, restore admin permissions)
-2. Go to **Chat Management** and trigger a manual health check
-3. Once the bot can reach the group again, TGA automatically reactivates it
+2. Wait for the next health check, or trigger a manual one from **Chat Management**
+3. As soon as a check finds the bot is an admin, TGA marks the group active and notifies owners that detection is back on
 
 ## Health-Gated Moderation
 

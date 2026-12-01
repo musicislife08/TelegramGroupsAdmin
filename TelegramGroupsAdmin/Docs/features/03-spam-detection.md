@@ -141,7 +141,7 @@ Score: 1.0 points (2 matches = ScoreStopWordsModerate)
 
 **How it works**: CAS checking runs during the **user join flow** (WelcomeService), not during message processing. When a user joins the group, their Telegram user ID is checked against the CAS API. If the user is a known spammer, the join security flow handles the response (block/restrict based on configuration).
 
-**Configuration**: Settings --> Welcome --> Security on Join --> CAS Settings.
+**Configuration**: Settings --> Welcome --> Security on Join --> CAS Settings. CAS requires a Combot API key (from https://cas.chat/api), saved in the same panel on the global settings page; without one the check is skipped.
 
 **Note**: CAS exists in the `CheckName` enum for historical compatibility and analytics tracking, but it does not participate in the message detection pipeline. It is a **join-time check**, not a content check.
 
