@@ -278,6 +278,16 @@ Recipe format: a heading, the anchor id(s), a one-line description, and "use whe
 - Active chat. 25 messages. Carries no `linked_channels` row directly (see linked-channel anchors below for chats that do).
 - Use when: a test needs a non-MainChat with substantive message volume and a global welcome flow.
 
+#### Offroad Crew: admin chat left inactive by an outage (canonical edit 2026-11-30)
+- `chat_id` = `-100083453792205`
+- `is_active = false`, `is_admin = true`, `bot_status = 1`, `is_deleted = false`. The only non-deleted inactive chat. Story: the 2026-11-24 Bot API outage marked it inactive and nothing restored it.
+- Use when: a test needs a chat whose active flag should be restored — exposed in code as `GoldenDatasetConstants.ChatActivity.InactiveAdminChatId`. Read the row back and assert the flags first.
+
+#### Travelers Group: unreferenced active admin chat (no canonical edit)
+- `chat_id` = `-100064232965393`
+- `is_active = true`, `is_admin = true`, `bot_status = 1`, `is_deleted = false`. No messages; no other test references it.
+- Use when: a test's assertion subject is a write to a chat's flags — exposed in code as `GoldenDatasetConstants.ChatActivity.ActiveAdminChatId`.
+
 ### Linked channels
 
 #### MainChat linked channel

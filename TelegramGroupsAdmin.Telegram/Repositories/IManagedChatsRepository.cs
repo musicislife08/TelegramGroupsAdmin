@@ -42,6 +42,13 @@ public interface IManagedChatsRepository
     Task MarkInactiveAsync(ChatIdentity chat, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Record what Telegram said about the bot's admin rights in a chat: sets is_active and is_admin
+    /// together (they record the same fact). Touches nothing else on the row.
+    /// </summary>
+    /// <returns>True when the row existed and either value changed; false when it was already in that state or the chat is unknown.</returns>
+    Task<bool> SetBotAdminStateAsync(ChatIdentity chat, bool isAdmin, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Update last_seen_at timestamp for a chat
     /// Called when receiving messages from the chat
     /// </summary>
