@@ -36,12 +36,6 @@ public interface IManagedChatsRepository
     Task<bool> IsActiveAndAdminAsync(long chatId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Mark chat as inactive (bot was removed/kicked)
-    /// Soft delete - preserves settings for if bot rejoins
-    /// </summary>
-    Task MarkInactiveAsync(ChatIdentity chat, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Record what Telegram said about the bot's admin rights in a chat: sets is_active and is_admin
     /// together (they record the same fact). Touches nothing else on the row.
     /// </summary>

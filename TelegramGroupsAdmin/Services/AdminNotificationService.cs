@@ -336,6 +336,18 @@ internal sealed class AdminNotificationService : IAdminNotificationService
         return SendToOwnersAsync(NotificationEventType.ChatHealthWarning, builder.Build(), cancellationToken);
     }
 
+    public Task<Dictionary<string, bool>> SendChatDetectionRestoredAsync(
+        string chatName,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = NotificationPayloadBuilder.Create("Chat Detection Restored")
+            .WithField("Chat", chatName)
+            .WithText("Spam detection is back on for this chat.")
+            .Build();
+
+        return SendToOwnersAsync(NotificationEventType.ChatHealthWarning, payload, cancellationToken);
+    }
+
     // ════════════════════════════════════════════════════════════════════════════
     // Audience Routing
     // ════════════════════════════════════════════════════════════════════════════

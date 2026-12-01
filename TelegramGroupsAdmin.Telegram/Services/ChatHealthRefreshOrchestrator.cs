@@ -3,6 +3,7 @@ using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramGroupsAdmin.Core.Extensions;
+using TelegramGroupsAdmin.Core.Metrics;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Core.Services;
 using TelegramGroupsAdmin.Telegram.Extensions;
@@ -33,53 +34,27 @@ public class ChatHealthRefreshOrchestrator(
     IPhotoHashService photoHashService,
     IAdminNotificationService notificationService,
     ChatMetrics chatMetrics,
+    ApiMetrics apiMetrics,
     ILogger<ChatHealthRefreshOrchestrator> logger) : IChatHealthRefreshOrchestrator
 {
+    /// <summary>Warning line added when a health check turns a chat inactive, so the owner learns detection stopped.</summary>
+    private const string DetectionOffWarning = "Spam detection is off for this chat";
+
     /// <summary>
-    /// Perform health check on a specific chat and update cache.
-    /// Uses BotChatService.CheckHealthAsync as a quick reachability gate before the full health check.
-    /// After 3 consecutive reachability failures, ManagedChatsRepository.MarkInactiveAsync is called.
+    /// Perform health check on a specific chat, update the cache, and make the chat's active flag
+    /// mirror what Telegram definitely said: admin means active, no access means inactive, and a
+    /// check that got no definite answer (timeout, transport error, rate limit, server error) leaves
+    /// the flag alone. A network or Bot API outage can therefore never switch a chat off.
     /// </summary>
     public async Task RefreshHealthForChatAsync(ChatIdentity chat, CancellationToken cancellationToken = default)
     {
         try
         {
-            // Quick reachability gate via BotChatService (delegates to Telegram API)
-            var isReachable = await chatService.CheckHealthAsync(chat, cancellationToken);
-
-            if (!isReachable)
-            {
-                chatMetrics.RecordHealthCheck("unreachable");
-                var failureCount = healthCache.IncrementFailureCount(chat.Id);
-                logger.LogDebug("Reachability check failed for {Chat}, consecutive failures: {Count}",
-                    chat.ToLogDebug(), failureCount);
-
-                if (failureCount >= 3)
-                {
-                    logger.LogWarning(
-                        "Chat {Chat} unreachable after {Count} consecutive failures, marking inactive",
-                        chat.ToLogDebug(), failureCount);
-                    await managedChatsRepository.MarkInactiveAsync(chat, cancellationToken);
-                    chatMetrics.RecordChatMarkedInactive();
-                    healthCache.ResetFailureCount(chat.Id);
-                }
-
-                var errorHealth = new ChatHealthStatus
-                {
-                    Chat = chat,
-                    IsReachable = false,
-                    Status = ChatHealthStatusType.Error
-                };
-                errorHealth.Warnings.Add("Chat unreachable - bot may have been removed");
-                healthCache.SetHealth(chat.Id, errorHealth);
-                return;
-            }
-
-            // Reachable — reset failure counter and run detailed health check
-            healthCache.ResetFailureCount(chat.Id);
-
             var health = await PerformHealthCheckAsync(chat, cancellationToken);
+
+            await ApplyAccessOutcomeAsync(chat, health, cancellationToken);
             healthCache.SetHealth(chat.Id, health);
+            NotifyHealthWarning(chat, health);
 
             // Record health check result as metric
             var healthResult = health.Status switch
@@ -116,8 +91,91 @@ public class ChatHealthRefreshOrchestrator(
     }
 
     /// <summary>
-    /// Perform health check on a chat (check reachability, permissions, etc.)
-    /// Returns tuple of (health status, chat name)
+    /// Write the check's access outcome to the chat's active flag. Only a definite answer writes;
+    /// <see cref="ChatAccessOutcome.NoAnswer"/> and <see cref="ChatAccessOutcome.NotApplicable"/> do nothing.
+    /// </summary>
+    private async Task ApplyAccessOutcomeAsync(ChatIdentity chat, ChatHealthStatus health, CancellationToken cancellationToken)
+    {
+        switch (health.AccessOutcome)
+        {
+            case ChatAccessOutcome.BotIsAdmin:
+                if (await managedChatsRepository.SetBotAdminStateAsync(chat, true, cancellationToken))
+                {
+                    chatMetrics.RecordChatReactivated();
+                    logger.LogInformation("Chat {Chat} is active again: Telegram reports the bot is admin",
+                        health.Chat.ToLogInfo());
+                    _ = notificationService.SendChatDetectionRestoredAsync(
+                        chatName: health.Chat.ChatName ?? chat.Id.ToString(),
+                        cancellationToken: CancellationToken.None);
+                }
+                break;
+
+            case ChatAccessOutcome.NoAccess:
+                if (await managedChatsRepository.SetBotAdminStateAsync(chat, false, cancellationToken))
+                {
+                    chatMetrics.RecordChatMarkedInactive();
+                    logger.LogWarning("Chat {Chat} marked inactive: Telegram reports the bot has no admin access",
+                        health.Chat.ToLogDebug());
+                    health.Warnings.Add(DetectionOffWarning);
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Notify owners about a chat's health, but only for what Telegram definitely said: the bot has
+    /// no access, or it is admin with missing permissions. A check with no answer never notifies.
+    /// </summary>
+    private void NotifyHealthWarning(ChatIdentity chat, ChatHealthStatus health)
+    {
+        var shouldNotify = health.AccessOutcome == ChatAccessOutcome.NoAccess
+            || (health.AccessOutcome == ChatAccessOutcome.BotIsAdmin && health.Warnings.Count > 0);
+        if (!shouldNotify)
+            return;
+
+        _ = notificationService.SendChatHealthWarningAsync(
+            chatName: health.Chat.ChatName ?? chat.Id.ToString(),
+            status: health.Status.ToString(),
+            isAdmin: health.IsAdmin,
+            warnings: health.Warnings,
+            cancellationToken: CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Telegram's definite "the bot cannot reach this chat": 403 (kicked / not a member) or
+    /// 400 "chat not found". Every other failure is not an answer about access.
+    /// </summary>
+    private static bool IsAccessLost(ApiRequestException ex) =>
+        ex.ErrorCode == 403
+        || (ex.ErrorCode == 400 && ex.Message.Contains("chat not found", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Set the overall status and permission warnings from what the check learned about the bot.</summary>
+    private static void SetStatusFromPermissions(ChatHealthStatus health)
+    {
+        health.Status = ChatHealthStatusType.Healthy;
+        health.Warnings.Clear();
+
+        if (!health.IsAdmin)
+        {
+            health.Status = ChatHealthStatusType.Warning;
+            health.Warnings.Add("Bot is not an admin in this chat");
+            return;
+        }
+
+        if (!health.CanDeleteMessages)
+            health.Warnings.Add("Bot cannot delete messages");
+        if (!health.CanRestrictMembers)
+            health.Warnings.Add("Bot cannot ban/restrict users");
+
+        if (health.Warnings.Count > 0)
+            health.Status = ChatHealthStatusType.Warning;
+    }
+
+    /// <summary>
+    /// Perform health check on a chat (reachability, bot membership, permissions) and record what it
+    /// learned about the bot's access in <see cref="ChatHealthStatus.AccessOutcome"/>. The outcome is
+    /// set the moment an answer is known, and a later failure in the same check never overwrites it.
+    /// Sends no notifications; the caller does.
     /// </summary>
     private async Task<ChatHealthStatus> PerformHealthCheckAsync(ChatIdentity chat, CancellationToken cancellationToken = default)
     {
@@ -130,8 +188,9 @@ public class ChatHealthRefreshOrchestrator(
 
         try
         {
-            // Try to get chat info (may return fresher name than what we have)
-            var sdkChat = await chatHandler.GetChatAsync(chat.Id, cancellationToken);
+            // Try to get chat info (may return fresher name than what we have).
+            // This is the one reachability call per check.
+            var sdkChat = await GetChatWithMetricsAsync(chat.Id, cancellationToken);
             health.IsReachable = true;
             health.Chat = ChatIdentity.From(sdkChat);
 
@@ -142,6 +201,7 @@ public class ChatHealthRefreshOrchestrator(
             if (sdkChat.Type == ChatType.Private)
             {
                 health.Status = ChatHealthStatusType.NotApplicable;
+                health.AccessOutcome = ChatAccessOutcome.NotApplicable;
                 health.Warnings.Add("Health checks not applicable to private chats");
                 logger.LogDebug("Skipping health check for private chat {Chat}",
                     health.Chat.ToLogDebug());
@@ -155,6 +215,7 @@ public class ChatHealthRefreshOrchestrator(
                 var botMember = await userHandler.GetChatMemberAsync(chat.Id, botId, cancellationToken);
                 health.BotStatus = botMember.Status.ToString();
                 health.IsAdmin = botMember.Status == ChatMemberStatus.Administrator;
+                health.AccessOutcome = health.IsAdmin ? ChatAccessOutcome.BotIsAdmin : ChatAccessOutcome.NoAccess;
 
                 // Check permissions if admin
                 if (botMember.Status == ChatMemberStatus.Administrator && botMember is ChatMemberAdministrator admin)
@@ -172,7 +233,12 @@ public class ChatHealthRefreshOrchestrator(
                     health.Chat.ToLogDebug());
                 health.BotStatus = "Unknown (hidden members)";
                 health.IsAdmin = false;
+                health.AccessOutcome = ChatAccessOutcome.NoAccess;
             }
+
+            // The answer about access is known from here on; set the status now so a failure in the
+            // admin-only calls below cannot leave it undetermined.
+            SetStatusFromPermissions(health);
 
             // Get admin count and refresh admin cache (only if bot is admin - these APIs require admin privileges)
             if (health.IsAdmin)
@@ -193,92 +259,61 @@ public class ChatHealthRefreshOrchestrator(
             {
                 health.AdminCount = 0;
             }
-
-            // Determine overall status
-            health.Status = ChatHealthStatusType.Healthy;
-            health.Warnings.Clear();
-
-            if (!health.IsAdmin)
-            {
-                health.Status = ChatHealthStatusType.Warning;
-                health.Warnings.Add("Bot is not an admin in this chat");
-            }
-            else
-            {
-                if (!health.CanDeleteMessages)
-                    health.Warnings.Add("Bot cannot delete messages");
-                if (!health.CanRestrictMembers)
-                    health.Warnings.Add("Bot cannot ban/restrict users");
-
-                if (health.Warnings.Count > 0)
-                    health.Status = ChatHealthStatusType.Warning;
-            }
-
-            // Send notification if health warnings detected (Phase 5.1)
-            if (health.Status is ChatHealthStatusType.Warning or ChatHealthStatusType.Error)
-            {
-                _ = notificationService.SendChatHealthWarningAsync(
-                    chatName: health.Chat.ChatName ?? chat.Id.ToString(),
-                    status: health.Status.ToString(),
-                    isAdmin: health.IsAdmin,
-                    warnings: health.Warnings,
-                    cancellationToken: CancellationToken.None);
-            }
         }
-        catch (OperationCanceledException cancelEx)
+        catch (Exception ex) when (health.AccessOutcome != ChatAccessOutcome.NoAnswer)
         {
-            // Timeout or cancellation - transient error, don't send notification
-            // Includes TaskCanceledException from HTTP client timeouts
-            logger.LogWarning(cancelEx, "Request timeout/cancellation during health check for {Chat} - will retry on next cycle",
+            // The answer about access was already obtained; a later call failed. First answer wins.
+            logger.LogWarning(ex, "Health check for {Chat} failed after the bot's access was determined ({Outcome})",
+                health.Chat.ToLogDebug(), health.AccessOutcome);
+        }
+        catch (ApiRequestException ex) when (IsAccessLost(ex))
+        {
+            // Telegram definitely refused: bot kicked, not a member, or the chat is gone.
+            logger.LogWarning(ex, "Health check for {Chat}: Telegram reports the bot has no access",
                 health.Chat.ToLogDebug());
             health.IsReachable = false;
             health.Status = ChatHealthStatusType.Error;
-            health.Warnings.Add($"Request timeout: {cancelEx.Message}");
-        }
-        catch (HttpRequestException httpEx)
-        {
-            // Transient network error - log warning but don't send notification
-            // These are usually temporary API connectivity issues that resolve on their own
-            logger.LogWarning(httpEx, "Transient network error during health check for {Chat} - will retry on next cycle",
-                health.Chat.ToLogDebug());
-            health.IsReachable = false;
-            health.Status = ChatHealthStatusType.Error;
-            health.Warnings.Add($"Temporary network issue: {httpEx.Message}");
+            health.AccessOutcome = ChatAccessOutcome.NoAccess;
+            health.Warnings.Add("Bot may have been removed or lost permissions");
         }
         catch (Exception ex)
         {
-            // Check if this is a transient error before sending notification
-            var isTransient = IsTransientNetworkError(ex);
-
-            if (isTransient)
+            // No definite answer: timeout, transport error, rate limit, server error, or anything
+            // unrecognised. Not evidence about the bot's access, so the active flag is not touched.
+            if (ex is OperationCanceledException or HttpRequestException or RequestException)
             {
-                logger.LogWarning(ex, "Transient network error during health check for {Chat} - will retry on next cycle",
+                logger.LogWarning(ex, "No answer from Telegram during health check for {Chat} - will retry on next cycle",
                     health.Chat.ToLogDebug());
-                health.IsReachable = false;
-                health.Status = ChatHealthStatusType.Error;
-                health.Warnings.Add("Temporary network issue contacting chat");
             }
             else
             {
-                // Critical error - likely bot kicked or permission denied
-                logger.LogError(ex, "Health check failed for {Chat}",
+                logger.LogError(ex, "Unexpected failure during health check for {Chat} - will retry on next cycle",
                     health.Chat.ToLogDebug());
-                health.IsReachable = false;
-                health.Status = ChatHealthStatusType.Error;
-                health.Warnings.Add("Bot may have been removed or lost permissions");
-
-                // Notify about critical health failure (Phase 5.1)
-                // Only send notifications for non-transient errors (e.g., bot kicked, permission issues)
-                _ = notificationService.SendChatHealthWarningAsync(
-                    chatName: health.Chat.ChatName ?? chat.Id.ToString(),
-                    status: health.Status.ToString(),
-                    isAdmin: health.IsAdmin,
-                    warnings: health.Warnings,
-                    cancellationToken: CancellationToken.None);
             }
+
+            health.IsReachable = false;
+            health.Status = ChatHealthStatusType.Error;
+            health.Warnings.Add("No answer from Telegram - will retry on next cycle");
         }
 
         return health;
+    }
+
+    /// <summary>getChat with the Telegram API call metrics recorded around it.</summary>
+    private async Task<ChatFullInfo> GetChatWithMetricsAsync(long chatId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var sdkChat = await chatHandler.GetChatAsync(chatId, cancellationToken);
+            apiMetrics.RecordTelegramApiCall("get_chat", success: true);
+            return sdkChat;
+        }
+        catch (Exception ex)
+        {
+            apiMetrics.RecordTelegramApiCall("get_chat", success: false);
+            apiMetrics.RecordTelegramApiError(ex is ApiRequestException apiEx ? apiEx.ErrorCode.ToString() : ex.GetType().Name);
+            throw;
+        }
     }
 
     /// <summary>
@@ -525,44 +560,5 @@ public class ChatHealthRefreshOrchestrator(
             logger.LogWarning(ex, "Failed to sync linked channel for {Chat} (non-fatal)", chat.ToLogDebug());
             // Non-fatal - don't throw
         }
-    }
-
-    /// <summary>
-    /// Detect if an exception is a transient network error that shouldn't trigger alerts
-    /// Checks exception type, message patterns, and inner exceptions
-    /// </summary>
-    private static bool IsTransientNetworkError(Exception ex)
-    {
-        // Check exception type name for known transient types
-        var typeName = ex.GetType().Name;
-        if (typeName.Contains("RequestException") ||
-            typeName.Contains("ApiRequestException") ||
-            typeName.Contains("HttpException"))
-        {
-            // Telegram.Bot library exceptions - check if network-related
-            var message = ex.Message;
-            if (message.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("An error occurred while sending", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("network", StringComparison.OrdinalIgnoreCase) ||
-                message.Contains("connection", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        // Check inner exception for HttpRequestException or OperationCanceledException
-        if (ex.InnerException != null)
-        {
-            if (ex.InnerException is HttpRequestException or OperationCanceledException)
-            {
-                return true;
-            }
-
-            // Recursively check inner exception
-            return IsTransientNetworkError(ex.InnerException);
-        }
-
-        return false;
     }
 }

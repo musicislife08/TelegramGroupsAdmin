@@ -108,21 +108,6 @@ public class ManagedChatsRepository : IManagedChatsRepository
             .AnyAsync(mc => mc.ChatId == chatId && mc.IsActive == true && mc.IsAdmin == true && mc.IsDeleted == false, cancellationToken);
     }
 
-    public async Task MarkInactiveAsync(ChatIdentity chat, CancellationToken cancellationToken = default)
-    {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        var entity = await context.ManagedChats
-            .FirstOrDefaultAsync(mc => mc.ChatId == chat.Id, cancellationToken);
-
-        if (entity != null)
-        {
-            entity.IsActive = false;
-            await context.SaveChangesAsync(cancellationToken);
-
-            _logger.LogInformation("Marked {Chat} as inactive", chat.ToLogInfo());
-        }
-    }
-
     public async Task<bool> SetBotAdminStateAsync(ChatIdentity chat, bool isAdmin, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramGroupsAdmin.Configuration;
@@ -18,14 +19,17 @@ namespace TelegramGroupsAdmin.UnitTests.Telegram.Services;
 
 /// <summary>
 /// Unit tests for ChatHealthRefreshOrchestrator.
-/// Covers: CheckHealthAsync delegation, 3-strike MarkInactiveAsync rule,
-/// per-chat failure counter isolation, and counter reset behavior.
+/// Covers the rule that a chat's active flag mirrors what Telegram definitely says about the bot:
+/// admin writes active, no access writes inactive, and anything that is not a definite answer
+/// (timeouts, transport errors, rate limits, server errors) writes nothing.
 /// </summary>
 [TestFixture]
 public class ChatHealthRefreshOrchestratorTests
 {
     private const long ChatAId = 100L;
     private const long ChatBId = 200L;
+    private const long BotId = 999L;
+    private const string DetectionOffLine = "Spam detection is off for this chat";
 
     private ITelegramConfigLoader _configLoader = null!;
     private IChatCache _chatCache = null!;
@@ -84,6 +88,7 @@ public class ChatHealthRefreshOrchestratorTests
             _photoHashService,
             _notificationService,
             _chatMetrics,
+            new ApiMetrics(),
             _logger);
     }
 
@@ -98,294 +103,249 @@ public class ChatHealthRefreshOrchestratorTests
         User = new User { Id = userId }
     };
 
-    #region CheckHealthAsync Delegation
+    private static ChatMemberAdministrator MakeAdmin(bool canDelete = true, bool canRestrict = true) => new()
+    {
+        User = new User { Id = BotId },
+        CanDeleteMessages = canDelete,
+        CanRestrictMembers = canRestrict
+    };
+
+    /// <summary>Chat A is a reachable supergroup and Telegram reports the bot's membership as <paramref name="botMember"/>.</summary>
+    private void ArrangeReachable(ChatMember botMember)
+    {
+        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>()).Returns(MakeSupergroup(ChatAId));
+        _userService.GetBotIdAsync(Arg.Any<CancellationToken>()).Returns(BotId);
+        _userHandler.GetChatMemberAsync(ChatAId, BotId, Arg.Any<CancellationToken>()).Returns(botMember);
+    }
+
+    private void ArrangeGetChatThrows(Exception failure) =>
+        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>())
+            .Returns<ChatFullInfo>(_ => throw failure);
+
+    private Task Refresh() =>
+        _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
+
+    #region Definite answers write the flag
 
     [Test]
-    public async Task RefreshHealthForChatAsync_CallsCheckHealthAsync_ForReachabilityGate()
+    public async Task BotIsAdministrator_WritesAdminStateTrue()
     {
-        // Arrange: chat is reachable — CheckHealthAsync returns true
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(true);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(1);
+        ArrangeReachable(MakeAdmin());
 
-        var sdkChat = MakeSupergroup(ChatAId);
-        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>()).Returns(sdkChat);
-        _userService.GetBotIdAsync(Arg.Any<CancellationToken>()).Returns(999L);
-        _userHandler.GetChatMemberAsync(ChatAId, 999L, Arg.Any<CancellationToken>())
-            .Returns(MakeMember(999L));
+        await Refresh();
 
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: CheckHealthAsync was called as reachability gate
-        await _chatService.Received(1).CheckHealthAsync(ChatA, Arg.Any<CancellationToken>());
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task RefreshHealthForChatAsync_WhenUnreachable_SetsErrorHealthInCache()
+    public async Task BotIsPlainMember_WritesAdminStateFalse()
     {
-        // Arrange: chat is unreachable
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(1); // first failure
+        ArrangeReachable(MakeMember(BotId));
 
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
+        await Refresh();
 
-        // Assert: health cache was updated with error status for unreachable chat
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task HiddenMembersRefusal_WritesAdminStateFalse()
+    {
+        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>()).Returns(MakeSupergroup(ChatAId));
+        _userService.GetBotIdAsync(Arg.Any<CancellationToken>()).Returns(BotId);
+        _userHandler.GetChatMemberAsync(ChatAId, BotId, Arg.Any<CancellationToken>())
+            .Returns<ChatMember>(_ => throw new ApiRequestException("Bad Request: member list is hidden", 400));
+
+        await Refresh();
+
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Forbidden403_WritesAdminStateFalse()
+    {
+        ArrangeGetChatThrows(new ApiRequestException("Forbidden: bot was kicked from the supergroup chat", 403));
+
+        await Refresh();
+
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ChatNotFound400_WritesAdminStateFalse()
+    {
+        ArrangeGetChatThrows(new ApiRequestException("Bad Request: chat not found", 400));
+
+        await Refresh();
+
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>());
+    }
+
+    #endregion
+
+    #region No definite answer writes nothing
+
+    private static IEnumerable<Exception> NoAnswerFailures() =>
+    [
+        new TaskCanceledException(),
+        new HttpRequestException("connection reset"),
+        new RequestException("Request timed out", new TaskCanceledException()),
+        new ApiRequestException("Too Many Requests: retry after 5", 429),
+        new ApiRequestException("Bad Gateway", 502),
+        new ApiRequestException("Bad Request: group chat was upgraded to a supergroup chat", 400),
+        new InvalidOperationException("unexpected")
+    ];
+
+    [TestCaseSource(nameof(NoAnswerFailures))]
+    public async Task NoDefiniteAnswer_WritesNothingAndNotifiesNobody(Exception failure)
+    {
+        ArrangeGetChatThrows(failure);
+
+        await Refresh();
+
+        await _managedChatsRepository.DidNotReceiveWithAnyArgs().SetBotAdminStateAsync(default!, default);
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatHealthWarningAsync(default!, default!, default, default!);
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatDetectionRestoredAsync(default!);
         _healthCache.Received(1).SetHealth(ChatAId, Arg.Is<ChatHealthStatus>(h =>
             !h!.IsReachable && h.Status == ChatHealthStatusType.Error));
     }
 
-    #endregion
-
-    #region 3-Strike MarkInactiveAsync Rule
-
+    /// <summary>
+    /// Regression test for the 2026-11-24 incident: a Bot API outage timed out every health check
+    /// and the old three-strike rule marked all chats inactive.
+    /// </summary>
     [Test]
-    public async Task RefreshHealthForChatAsync_After1Failure_DoesNotMarkInactive()
+    public async Task FiveConsecutiveTimeouts_NeverWriteTheFlag()
     {
-        // Arrange: failure counter returns 1
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(1);
+        ArrangeGetChatThrows(new TaskCanceledException());
 
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
+        for (var i = 0; i < 5; i++)
+            await Refresh();
 
-        // Assert: MarkInactiveAsync NOT called (need 3 consecutive failures)
-        await _managedChatsRepository.DidNotReceive().MarkInactiveAsync(Arg.Any<ChatIdentity>(), Arg.Any<CancellationToken>());
+        await _managedChatsRepository.DidNotReceiveWithAnyArgs().SetBotAdminStateAsync(default!, default);
     }
 
     [Test]
-    public async Task RefreshHealthForChatAsync_After2ConsecutiveFailures_DoesNotMarkInactive()
+    public async Task PrivateChat_WritesNothing()
     {
-        // Arrange: failure counter returns 2
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(2);
+        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>())
+            .Returns(new ChatFullInfo { Id = ChatAId, Type = ChatType.Private });
 
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
+        await Refresh();
 
-        // Assert: MarkInactiveAsync NOT called (only 2 of 3 required failures)
-        await _managedChatsRepository.DidNotReceive().MarkInactiveAsync(Arg.Any<ChatIdentity>(), Arg.Any<CancellationToken>());
-    }
-
-    [Test]
-    public async Task RefreshHealthForChatAsync_After3ConsecutiveFailures_MarksInactiveExactlyOnce()
-    {
-        // Arrange: failure counter returns 3 (threshold reached)
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(3);
-
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: MarkInactiveAsync called exactly once for ChatA
-        await _managedChatsRepository.Received(1).MarkInactiveAsync(ChatA, Arg.Any<CancellationToken>());
-    }
-
-    [Test]
-    public async Task RefreshHealthForChatAsync_After3Failures_ResetsCounterAfterMarkInactive()
-    {
-        // Arrange: failure counter returns 3 (threshold reached)
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _healthCache.IncrementFailureCount(ChatAId).Returns(3);
-
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: ResetFailureCount called after MarkInactive (so 4th failure starts fresh)
-        _healthCache.Received(1).ResetFailureCount(ChatAId);
+        await _managedChatsRepository.DidNotReceiveWithAnyArgs().SetBotAdminStateAsync(default!, default);
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatHealthWarningAsync(default!, default!, default, default!);
     }
 
     #endregion
 
-    #region Counter Reset on Success
+    #region First answer wins
 
     [Test]
-    public async Task RefreshHealthForChatAsync_WhenReachable_ResetsFailureCounter()
+    public async Task AdminAnswerThenAdminListTimesOut_StillWritesTrue()
     {
-        // Arrange: chat is reachable — success resets counter
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(true);
+        ArrangeReachable(MakeAdmin());
+        _chatHandler.GetChatAdministratorsAsync(ChatAId, Arg.Any<CancellationToken>())
+            .Returns<ChatMember[]>(_ => throw new TaskCanceledException());
 
-        var sdkChat = MakeSupergroup(ChatAId);
-        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>()).Returns(sdkChat);
-        _userService.GetBotIdAsync(Arg.Any<CancellationToken>()).Returns(999L);
-        _userHandler.GetChatMemberAsync(ChatAId, 999L, Arg.Any<CancellationToken>())
-            .Returns(MakeMember(999L));
+        await Refresh();
 
-        // Act
-        await _orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: ResetFailureCount called on successful reachability check
-        _healthCache.Received(1).ResetFailureCount(ChatAId);
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task RefreshHealthForChatAsync_SuccessBetweenFailures_PreventsMarkInactive()
+    public async Task AdminAnswerThenForbiddenOnAdminList_StillWritesTrue()
     {
-        // Arrange: use real health cache to track state: fail, fail, success, fail, fail
-        // Pattern: max 2 consecutive failures — should NOT trigger MarkInactive
-        var realHealthCache = new ChatHealthCache(Substitute.For<ILogger<ChatHealthCache>>(), new CacheMetrics());
+        ArrangeReachable(MakeAdmin());
+        _chatHandler.GetChatAdministratorsAsync(ChatAId, Arg.Any<CancellationToken>())
+            .Returns<ChatMember[]>(_ => throw new ApiRequestException("Forbidden: not enough rights", 403));
 
-        var orchestrator = new ChatHealthRefreshOrchestrator(
-            _configLoader,
-            _chatCache,
-            realHealthCache,
-            _managedChatsRepository,
-            _linkedChannelsRepository,
-            _chatHandler,
-            _userHandler,
-            _userService,
-            _chatService,
-            _photoService,
-            _photoHashService,
-            _notificationService,
-            _chatMetrics,
-            _logger);
+        await Refresh();
 
-        var sdkChat = MakeSupergroup(ChatAId);
-        _chatHandler.GetChatAsync(ChatAId, Arg.Any<CancellationToken>()).Returns(sdkChat);
-        _userService.GetBotIdAsync(Arg.Any<CancellationToken>()).Returns(999L);
-        _userHandler.GetChatMemberAsync(ChatAId, 999L, Arg.Any<CancellationToken>())
-            .Returns(MakeMember(999L));
-
-        // fail #1
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // fail #2
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // success — resets counter
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(true);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // fail #1 again (counter was reset, so this is first failure of new sequence)
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // fail #2 again (only 2 consecutive — not yet at 3)
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: MarkInactiveAsync was NOT called (never reached 3 consecutive)
-        await _managedChatsRepository.DidNotReceive().MarkInactiveAsync(Arg.Any<ChatIdentity>(), Arg.Any<CancellationToken>());
+        await _managedChatsRepository.Received(1).SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>());
+        await _managedChatsRepository.DidNotReceive().SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>());
     }
 
     #endregion
 
-    #region Per-Chat Isolation
+    #region Notifications follow a change of state
 
     [Test]
-    public async Task RefreshHealthForChatAsync_FailureCounters_ArePerChat()
+    public async Task Reactivated_SendsRestoredNotificationOnce()
     {
-        // Arrange: use real health cache to verify independent counters
-        var realHealthCache = new ChatHealthCache(Substitute.For<ILogger<ChatHealthCache>>(), new CacheMetrics());
+        ArrangeReachable(MakeAdmin());
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>()).Returns(true);
 
-        var orchestrator = new ChatHealthRefreshOrchestrator(
-            _configLoader,
-            _chatCache,
-            realHealthCache,
-            _managedChatsRepository,
-            _linkedChannelsRepository,
-            _chatHandler,
-            _userHandler,
-            _userService,
-            _chatService,
-            _photoService,
-            _photoHashService,
-            _notificationService,
-            _chatMetrics,
-            _logger);
+        await Refresh();
 
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _chatService.CheckHealthAsync(ChatB, Arg.Any<CancellationToken>()).Returns(false);
-
-        // ChatA: 2 failures (not enough to trigger)
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // ChatB: 1 failure (not enough to trigger)
-        await orchestrator.RefreshHealthForChatAsync(ChatB, cancellationToken: CancellationToken.None);
-
-        // Assert: MarkInactiveAsync NOT called for either chat (counters are independent)
-        await _managedChatsRepository.DidNotReceive().MarkInactiveAsync(Arg.Any<ChatIdentity>(), Arg.Any<CancellationToken>());
+        await _notificationService.Received(1).SendChatDetectionRestoredAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task RefreshHealthForChatAsync_ChatAAt3Failures_DoesNotAffectChatB()
+    public async Task AdminAndUnchanged_SendsNoNotification()
     {
-        // Arrange: use real health cache for true counter isolation
-        var realHealthCache = new ChatHealthCache(Substitute.For<ILogger<ChatHealthCache>>(), new CacheMetrics());
+        ArrangeReachable(MakeAdmin());
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>()).Returns(false);
 
-        var orchestrator = new ChatHealthRefreshOrchestrator(
-            _configLoader,
-            _chatCache,
-            realHealthCache,
-            _managedChatsRepository,
-            _linkedChannelsRepository,
-            _chatHandler,
-            _userHandler,
-            _userService,
-            _chatService,
-            _photoService,
-            _photoHashService,
-            _notificationService,
-            _chatMetrics,
-            _logger);
+        await Refresh();
 
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-        _chatService.CheckHealthAsync(ChatB, Arg.Any<CancellationToken>()).Returns(false);
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatDetectionRestoredAsync(default!);
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatHealthWarningAsync(default!, default!, default, default!);
+    }
 
-        // ChatA: 3 consecutive failures → triggers MarkInactive for ChatA only
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
+    [Test]
+    public async Task AdminMissingPermissions_SendsHealthWarningWithoutDetectionOffLine()
+    {
+        ArrangeReachable(MakeAdmin(canDelete: false));
 
-        // ChatB: only 1 failure — should NOT trigger MarkInactive
-        await orchestrator.RefreshHealthForChatAsync(ChatB, cancellationToken: CancellationToken.None);
+        await Refresh();
 
-        // Assert: MarkInactiveAsync called exactly once for ChatA, never for ChatB
-        await _managedChatsRepository.Received(1).MarkInactiveAsync(ChatA, Arg.Any<CancellationToken>());
-        await _managedChatsRepository.DidNotReceive().MarkInactiveAsync(ChatB, Arg.Any<CancellationToken>());
+        await _notificationService.Received(1).SendChatHealthWarningAsync(
+            Arg.Any<string>(), Arg.Any<string>(), true,
+            Arg.Is<IReadOnlyList<string>>(w => w!.Contains("Bot cannot delete messages") && !w.Contains(DetectionOffLine)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Deactivated_HealthWarningCarriesDetectionOffLine()
+    {
+        ArrangeReachable(MakeMember(BotId));
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>()).Returns(true);
+
+        await Refresh();
+
+        await _notificationService.Received(1).SendChatHealthWarningAsync(
+            Arg.Any<string>(), Arg.Any<string>(), false,
+            Arg.Is<IReadOnlyList<string>>(w => w!.Contains(DetectionOffLine)),
+            Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Also the "no managed_chats row" case: the repository reports no change.</summary>
+    [Test]
+    public async Task NoAccessAndAlreadyInactive_WarningOmitsDetectionOffLine()
+    {
+        ArrangeGetChatThrows(new ApiRequestException("Forbidden: bot was kicked from the supergroup chat", 403));
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>()).Returns(false);
+
+        Assert.DoesNotThrowAsync(Refresh);
+
+        await _notificationService.Received(1).SendChatHealthWarningAsync(
+            Arg.Any<string>(), Arg.Any<string>(), false,
+            Arg.Is<IReadOnlyList<string>>(w => !w!.Contains(DetectionOffLine)),
+            Arg.Any<CancellationToken>());
     }
 
     #endregion
 
-    #region Counter Reset After MarkInactive
+    #region One Telegram call for reachability
 
     [Test]
-    public async Task RefreshHealthForChatAsync_After4thConsecutiveFailure_StartsNewCount()
+    public async Task GetChat_IsCalledOncePerCheck()
     {
-        // Arrange: use real health cache — counter must reset after MarkInactive
-        var realHealthCache = new ChatHealthCache(Substitute.For<ILogger<ChatHealthCache>>(), new CacheMetrics());
+        ArrangeReachable(MakeAdmin());
 
-        var orchestrator = new ChatHealthRefreshOrchestrator(
-            _configLoader,
-            _chatCache,
-            realHealthCache,
-            _managedChatsRepository,
-            _linkedChannelsRepository,
-            _chatHandler,
-            _userHandler,
-            _userService,
-            _chatService,
-            _photoService,
-            _photoHashService,
-            _notificationService,
-            _chatMetrics,
-            _logger);
+        await Refresh();
 
-        _chatService.CheckHealthAsync(ChatA, Arg.Any<CancellationToken>()).Returns(false);
-
-        // Fail 3 times → MarkInactive called, counter resets
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Fail 2 more times (new count: 1, 2 — should NOT trigger MarkInactive again yet)
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-        await orchestrator.RefreshHealthForChatAsync(ChatA, cancellationToken: CancellationToken.None);
-
-        // Assert: MarkInactiveAsync called exactly once (only on 3rd failure, 4th and 5th are new count)
-        await _managedChatsRepository.Received(1).MarkInactiveAsync(ChatA, Arg.Any<CancellationToken>());
+        await _chatHandler.Received(1).GetChatAsync(ChatAId, Arg.Any<CancellationToken>());
     }
 
     #endregion

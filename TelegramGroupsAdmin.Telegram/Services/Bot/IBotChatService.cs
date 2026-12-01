@@ -33,11 +33,6 @@ public interface IBotChatService
     Task LeaveChatAsync(long chatId, CancellationToken ct = default);
 
     /// <summary>
-    /// Check if bot has required permissions in a chat.
-    /// </summary>
-    Task<bool> CheckHealthAsync(ChatIdentity chat, CancellationToken ct = default);
-
-    /// <summary>
     /// Get identities of all active managed chats where the bot has confirmed permissions.
     /// Used by moderation services for cross-chat operations.
     /// </summary>

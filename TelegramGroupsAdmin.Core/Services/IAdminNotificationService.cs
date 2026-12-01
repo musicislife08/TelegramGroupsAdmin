@@ -105,4 +105,12 @@ public interface IAdminNotificationService
         IReadOnlyList<string> warnings,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A chat that was inactive is active again: a health check found the bot is admin, so spam
+    /// detection is back on. Sent under the chat health warning event type.
+    /// </summary>
+    Task<Dictionary<string, bool>> SendChatDetectionRestoredAsync(
+        string chatName,
+        CancellationToken cancellationToken = default);
+
 }
