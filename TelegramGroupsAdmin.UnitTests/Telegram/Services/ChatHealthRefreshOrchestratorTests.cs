@@ -319,19 +319,82 @@ public class ChatHealthRefreshOrchestratorTests
             Arg.Any<CancellationToken>());
     }
 
-    /// <summary>Also the "no managed_chats row" case: the repository reports no change.</summary>
+    /// <summary>
+    /// A chat that is already inactive (or has no managed_chats row: the repository reports no change
+    /// either way) must not notify owners again on every health cycle.
+    /// </summary>
     [Test]
-    public async Task NoAccessAndAlreadyInactive_WarningOmitsDetectionOffLine()
+    public async Task NoAccessAndAlreadyInactive_SendsNoWarning()
     {
         ArrangeGetChatThrows(new ApiRequestException("Forbidden: bot was kicked from the supergroup chat", 403));
         _managedChatsRepository.SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>()).Returns(false);
 
         Assert.DoesNotThrowAsync(Refresh);
 
+        await _notificationService.DidNotReceiveWithAnyArgs().SendChatHealthWarningAsync(default!, default!, default, default!);
+    }
+
+    [Test]
+    public async Task KickedAndNewlyInactive_SendsWarningWithDetectionOffLine()
+    {
+        ArrangeGetChatThrows(new ApiRequestException("Forbidden: bot was kicked from the supergroup chat", 403));
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, false, Arg.Any<CancellationToken>()).Returns(true);
+
+        await Refresh();
+
         await _notificationService.Received(1).SendChatHealthWarningAsync(
             Arg.Any<string>(), Arg.Any<string>(), false,
-            Arg.Is<IReadOnlyList<string>>(w => !w!.Contains(DetectionOffLine)),
+            Arg.Is<IReadOnlyList<string>>(w => w!.Contains(DetectionOffLine)),
             Arg.Any<CancellationToken>());
+    }
+
+    #endregion
+
+    #region Later writes in the same run keep the health check's answer
+
+    /// <summary>
+    /// The icon backfill runs after the health checks, from records loaded before them. It must not
+    /// write those stale flags back over the answer the health check just stored.
+    /// </summary>
+    [Test]
+    public async Task RefreshAllHealthAsync_IconBackfill_DoesNotUndoReactivation()
+    {
+        var staleRecord = new ManagedChatRecord(
+            Identity: ChatA,
+            ChatType: ManagedChatType.Supergroup,
+            BotStatus: BotChatStatus.Administrator,
+            IsAdmin: true,
+            AddedAt: DateTimeOffset.UtcNow,
+            IsActive: false,
+            IsDeleted: false,
+            LastSeenAt: null,
+            SettingsJson: null,
+            ChatIconPath: null);
+        _configLoader.LoadConfigAsync().Returns("token");
+        _managedChatsRepository.GetAllChatsAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns([staleRecord]);
+        ArrangeReachable(MakeAdmin());
+        _managedChatsRepository.SetBotAdminStateAsync(ChatA, true, Arg.Any<CancellationToken>()).Returns(true);
+        // What the row holds once the health check has reactivated it.
+        _managedChatsRepository.GetByChatIdAsync(ChatAId, Arg.Any<CancellationToken>())
+            .Returns(staleRecord with { IsActive = true });
+
+        // TelegramPhotoService returns an icon straight from its cache when the file exists.
+        var iconFile = Path.Combine(Path.GetTempPath(), "media", "chat_icons", $"{ChatAId}.jpg");
+        await File.WriteAllBytesAsync(iconFile, [0xFF]);
+        try
+        {
+            await _orchestrator.RefreshAllHealthAsync(CancellationToken.None);
+        }
+        finally
+        {
+            File.Delete(iconFile);
+        }
+
+        await _managedChatsRepository.Received(1).UpsertAsync(
+            Arg.Is<ManagedChatRecord>(c => c!.IsActive && c.ChatIconPath == $"chat_icons/{ChatAId}.jpg"),
+            Arg.Any<CancellationToken>());
+        await _managedChatsRepository.DidNotReceive().UpsertAsync(
+            Arg.Is<ManagedChatRecord>(c => !c!.IsActive), Arg.Any<CancellationToken>());
     }
 
     #endregion

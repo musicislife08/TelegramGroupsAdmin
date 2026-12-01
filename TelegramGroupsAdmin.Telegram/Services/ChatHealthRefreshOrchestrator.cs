@@ -52,9 +52,9 @@ public class ChatHealthRefreshOrchestrator(
         {
             var health = await PerformHealthCheckAsync(chat, cancellationToken);
 
-            await ApplyAccessOutcomeAsync(chat, health, cancellationToken);
+            var deactivated = await ApplyAccessOutcomeAsync(chat, health, cancellationToken);
             healthCache.SetHealth(chat.Id, health);
-            NotifyHealthWarning(chat, health);
+            NotifyHealthWarning(chat, health, deactivated);
 
             // Record health check result as metric
             var healthResult = health.Status switch
@@ -94,7 +94,8 @@ public class ChatHealthRefreshOrchestrator(
     /// Write the check's access outcome to the chat's active flag. Only a definite answer writes;
     /// <see cref="ChatAccessOutcome.NoAnswer"/> and <see cref="ChatAccessOutcome.NotApplicable"/> do nothing.
     /// </summary>
-    private async Task ApplyAccessOutcomeAsync(ChatIdentity chat, ChatHealthStatus health, CancellationToken cancellationToken)
+    /// <returns>True when this check turned an active chat inactive.</returns>
+    private async Task<bool> ApplyAccessOutcomeAsync(ChatIdentity chat, ChatHealthStatus health, CancellationToken cancellationToken)
     {
         switch (health.AccessOutcome)
         {
@@ -117,18 +118,22 @@ public class ChatHealthRefreshOrchestrator(
                     logger.LogWarning("Chat {Chat} marked inactive: Telegram reports the bot has no admin access",
                         health.Chat.ToLogDebug());
                     health.Warnings.Add(DetectionOffWarning);
+                    return true;
                 }
                 break;
         }
+
+        return false;
     }
 
     /// <summary>
-    /// Notify owners about a chat's health, but only for what Telegram definitely said: the bot has
-    /// no access, or it is admin with missing permissions. A check with no answer never notifies.
+    /// Notify owners about a chat's health, but only for what Telegram definitely said: the bot just
+    /// lost access (told once, when the chat turns inactive, not again on every cycle while it stays
+    /// that way), or it is admin with missing permissions. A check with no answer never notifies.
     /// </summary>
-    private void NotifyHealthWarning(ChatIdentity chat, ChatHealthStatus health)
+    private void NotifyHealthWarning(ChatIdentity chat, ChatHealthStatus health, bool deactivated)
     {
-        var shouldNotify = health.AccessOutcome == ChatAccessOutcome.NoAccess
+        var shouldNotify = deactivated
             || (health.AccessOutcome == ChatAccessOutcome.BotIsAdmin && health.Warnings.Count > 0);
         if (!shouldNotify)
             return;
@@ -420,9 +425,14 @@ public class ChatHealthRefreshOrchestrator(
 
             if (iconPath != null)
             {
-                // Save icon path to database
-                var updatedChat = chat with { ChatIconPath = iconPath };
-                await managedChatsRepository.UpsertAsync(updatedChat, cancellationToken);
+                // Save icon path to database. Re-read the row first: UpsertAsync rewrites the whole
+                // record, and the one passed in may predate this run's health check, whose answer
+                // about the bot's access must not be written back over.
+                var current = await managedChatsRepository.GetByChatIdAsync(chat.Identity.Id, cancellationToken);
+                if (current == null)
+                    return;
+
+                await managedChatsRepository.UpsertAsync(current with { ChatIconPath = iconPath }, cancellationToken);
                 logger.LogInformation("Cached chat icon for {Chat}", chat.Identity.ToLogInfo());
             }
         }
