@@ -17,6 +17,7 @@ namespace TelegramGroupsAdmin.IntegrationTests.Telegram.Repositories;
 /// Canonical anchors (03_managed_chats.sql, pinned in <see cref="GoldenDatasetConstants.ChatActivity"/>):
 ///   Offroad Crew    (-100083453792205): is_active=false, is_admin=true  (canonical edit 2026-11-30)
 ///   Travelers Group (-100064232965393): is_active=true,  is_admin=true  (untouched)
+///   Test Group      (-100086877127767): is_deleted=true, is_active=false (untouched)
 /// </summary>
 [TestFixture]
 public class ManagedChatsRepositoryBotAdminStateTests
@@ -114,6 +115,31 @@ public class ManagedChatsRepositoryBotAdminStateTests
         var changed = await _repository.SetBotAdminStateAsync(before.Identity, isAdmin: true);
 
         var after = await _repository.GetByChatIdAsync(GoldenDatasetConstants.ChatActivity.ActiveAdminChatId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changed, Is.False);
+            Assert.That(after, Is.EqualTo(before));
+        }
+    }
+
+    /// <summary>
+    /// A soft-deleted chat is no longer managed: an answer about the bot's access must not bring it back.
+    /// Anchor: Test Group (canonical soft-deleted row, untouched).
+    /// </summary>
+    [Test]
+    public async Task SetBotAdminStateAsync_SoftDeletedChat_ReportsNoChangeAndLeavesRowAlone()
+    {
+        var before = await _repository.GetByChatIdAsync(GoldenDatasetConstants.ChatActivity.SoftDeletedChatId);
+        Assert.That(before, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before!.IsDeleted, Is.True);
+            Assert.That(before.IsActive, Is.False);
+        }
+
+        var changed = await _repository.SetBotAdminStateAsync(before.Identity, isAdmin: true);
+
+        var after = await _repository.GetByChatIdAsync(GoldenDatasetConstants.ChatActivity.SoftDeletedChatId);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(changed, Is.False);

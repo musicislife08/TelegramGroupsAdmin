@@ -271,7 +271,7 @@ Recipe format: a heading, the anchor id(s), a one-line description, and "use whe
 #### Test Group: soft-deleted edge case
 - `chat_id` = `-100086877127767`
 - `is_active=false`, `is_deleted=true`, `bot_status=2`.
-- Use when: a test asserts on soft-deleted chats being filtered out of active queries.
+- Use when: a test asserts on soft-deleted chats being filtered out of active queries, or left alone by a write — exposed in code as `GoldenDatasetConstants.ChatActivity.SoftDeletedChatId`.
 
 #### Land Owners Group: chat with linked channel
 - `chat_id` = `-100017312732389`

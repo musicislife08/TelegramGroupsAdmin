@@ -111,8 +111,9 @@ public class ManagedChatsRepository : IManagedChatsRepository
     public async Task<bool> SetBotAdminStateAsync(ChatIdentity chat, bool isAdmin, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        // A soft-deleted chat is no longer managed; an answer about the bot's access must not revive it.
         var entity = await context.ManagedChats
-            .FirstOrDefaultAsync(mc => mc.ChatId == chat.Id, cancellationToken);
+            .FirstOrDefaultAsync(mc => mc.ChatId == chat.Id && !mc.IsDeleted, cancellationToken);
 
         if (entity == null || (entity.IsActive == isAdmin && entity.IsAdmin == isAdmin))
             return false;

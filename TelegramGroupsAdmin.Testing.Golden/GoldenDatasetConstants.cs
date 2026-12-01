@@ -199,6 +199,12 @@ public static class GoldenDatasetConstants
         /// is_deleted=false. Referenced by no other test, so a test may flip its flags freely.
         /// </summary>
         public const long ActiveAdminChatId = -100064232965393L;
+
+        /// <summary>
+        /// Test Group — untouched canonical soft-deleted row: is_deleted=true, is_active=false,
+        /// is_admin=false, bot_status=2 (the "Test Group: soft-deleted edge case" recipe in CLAUDE.md Part 2).
+        /// </summary>
+        public const long SoftDeletedChatId = -100086877127767L;
     }
 
     /// <summary>
