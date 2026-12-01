@@ -1,6 +1,9 @@
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using TelegramGroupsAdmin.Configuration.Services;
 using TelegramGroupsAdmin.Core.Extensions;
 using TelegramGroupsAdmin.Core.Models;
 
@@ -16,6 +19,7 @@ public class CasCheckService : ICasCheckService
     private readonly ILogger<CasCheckService> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HybridCache _cache;
+    private readonly IServiceScopeFactory _scopeFactory;
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
     private static readonly HybridCacheEntryOptions CacheOptions = new() { Expiration = CacheDuration };
@@ -24,16 +28,28 @@ public class CasCheckService : ICasCheckService
     public CasCheckService(
         ILogger<CasCheckService> logger,
         IHttpClientFactory httpClientFactory,
-        HybridCache cache)
+        HybridCache cache,
+        IServiceScopeFactory scopeFactory)
     {
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _cache = cache;
+        _scopeFactory = scopeFactory;
     }
 
     public async Task<CasCheckResult> CheckUserAsync(UserIdentity user, CasConfig casConfig, CancellationToken cancellationToken = default)
     {
         // Caller is responsible for checking casConfig.Enabled before calling this method
+
+        // The CAS API refuses every request without the operator's Combot API key. Read it before
+        // touching the cache: a skipped check must not be cached, so checks start as soon as a key is saved.
+        var apiKey = await GetApiKeyAsync(cancellationToken);
+        if (apiKey == null)
+        {
+            _logger.LogWarning("CAS is enabled but no API key is saved; skipping check for {User}", user.ToLogDebug());
+            return new CasCheckResult(false, null);
+        }
+
         // Use GetOrCreateAsync for cache-aside with stampede protection
         // Factory throws on API failure to prevent caching transient errors
         var cacheKey = $"cas_user_{user.Id}";
@@ -41,7 +57,7 @@ public class CasCheckService : ICasCheckService
         {
             return await _cache.GetOrCreateAsync(
                 cacheKey,
-                async ct => await CallCasApiAsync(user, casConfig, ct),
+                async ct => await CallCasApiAsync(user, casConfig, apiKey, ct),
                 CacheOptions,
                 cancellationToken: cancellationToken);
         }
@@ -54,13 +70,25 @@ public class CasCheckService : ICasCheckService
     }
 
     /// <summary>
-    /// Call the CAS API to check if a user is banned.
+    /// Read the CAS API key from the encrypted key store. This service is a singleton and
+    /// <see cref="IConfigService"/> is scoped, so it is resolved from a scope per check.
+    /// </summary>
+    private async Task<string?> GetApiKeyAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var configService = scope.ServiceProvider.GetRequiredService<IConfigService>();
+        return await configService.GetCasApiKeyAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Call the CAS API to check if a user is banned. The key travels in the Authorization header,
+    /// never in the URL, because the URL is logged.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Thrown on API failure (non-success status, unparseable response, timeout, network error).
     /// Prevents HybridCache from caching transient errors.
     /// </exception>
-    private async Task<CasCheckResult> CallCasApiAsync(UserIdentity user, CasConfig casConfig, CancellationToken cancellationToken)
+    private async Task<CasCheckResult> CallCasApiAsync(UserIdentity user, CasConfig casConfig, string apiKey, CancellationToken cancellationToken)
     {
         try
         {
@@ -71,6 +99,7 @@ public class CasCheckService : ICasCheckService
             timeoutCts.CancelAfter(casConfig.Timeout);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             if (!string.IsNullOrEmpty(casConfig.UserAgent))
             {
                 request.Headers.Add("User-Agent", casConfig.UserAgent);

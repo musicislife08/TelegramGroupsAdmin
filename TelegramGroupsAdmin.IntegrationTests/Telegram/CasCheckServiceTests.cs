@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using TelegramGroupsAdmin.Configuration.Models.Welcome;
+using TelegramGroupsAdmin.Configuration.Services;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Telegram.Services;
 using WireMock.RequestBuilders;
@@ -28,6 +29,10 @@ public class CasCheckServiceTests
     private ServiceProvider _cacheServiceProvider = null!;
     private IHttpClientFactory _httpClientFactory = null!;
     private CasCheckService _service = null!;
+    private IConfigService _configService = null!;
+    private ServiceProvider _scopeServiceProvider = null!;
+
+    private const string TestCasKey = "test-cas-key";
 
     [SetUp]
     public void SetUp()
@@ -50,11 +55,19 @@ public class CasCheckServiceTests
         var provider = services.BuildServiceProvider();
         _httpClientFactory = provider.GetRequiredService<IHttpClientFactory>();
 
-        // Create service - now only takes logger, httpClientFactory, and cache
+        // The CAS API key comes from IConfigService, resolved from a scope per check.
+        // Default: a key is saved, so tests exercise the HTTP path unless they say otherwise.
+        _configService = Substitute.For<IConfigService>();
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>()).Returns(TestCasKey);
+        var scopeServices = new ServiceCollection();
+        scopeServices.AddScoped(_ => _configService);
+        _scopeServiceProvider = scopeServices.BuildServiceProvider();
+
         _service = new CasCheckService(
             _mockLogger,
             _httpClientFactory,
-            _cache);
+            _cache,
+            _scopeServiceProvider.GetRequiredService<IServiceScopeFactory>());
     }
 
     [TearDown]
@@ -63,6 +76,7 @@ public class CasCheckServiceTests
         _mockServer.Stop();
         _mockServer.Dispose();
         _cacheServiceProvider.Dispose();
+        _scopeServiceProvider.Dispose();
     }
 
     #region Happy Path Tests
@@ -381,7 +395,111 @@ public class CasCheckServiceTests
 
     #endregion
 
+    #region API Key Tests
+
+    [Test]
+    public async Task CheckUserAsync_KeyConfigured_SendsBearerHeader()
+    {
+        StubCheck(200, """{"ok": false, "description": "Record not found."}""");
+
+        await _service.CheckUserAsync(UserIdentity.ForTest(701), CreateCasConfig());
+
+        var entry = _mockServer.LogEntries.Single();
+        Assert.That(entry.RequestMessage!.Headers!["Authorization"].Single(), Is.EqualTo($"Bearer {TestCasKey}"));
+    }
+
+    [Test]
+    public async Task CheckUserAsync_KeyConfigured_KeyIsNotInTheUrl()
+    {
+        StubCheck(200, """{"ok": false, "description": "Record not found."}""");
+
+        await _service.CheckUserAsync(UserIdentity.ForTest(702), CreateCasConfig());
+
+        var entry = _mockServer.LogEntries.Single();
+        Assert.That(entry.RequestMessage!.AbsoluteUrl, Does.Not.Contain(TestCasKey));
+    }
+
+    [Test]
+    public async Task CheckUserAsync_NoKey_MakesNoRequestAndReturnsNotBanned()
+    {
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>()).Returns((string?)null);
+        StubCheck(200, """{"ok": true, "result": {"offenses": 2}}""");
+
+        var result = await _service.CheckUserAsync(UserIdentity.ForTest(703), CreateCasConfig());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsBanned, Is.False);
+            Assert.That(_mockServer.LogEntries, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task CheckUserAsync_NoKeyThenKeyAdded_NextCheckCallsApi()
+    {
+        var user = UserIdentity.ForTest(704);
+        StubCheck(200, """{"ok": true, "result": {"offenses": 2}}""");
+
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>()).Returns((string?)null);
+        var withoutKey = await _service.CheckUserAsync(user, CreateCasConfig());
+
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>()).Returns(TestCasKey);
+        var withKey = await _service.CheckUserAsync(user, CreateCasConfig());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(withoutKey.IsBanned, Is.False, "no key: check skipped");
+            Assert.That(withKey.IsBanned, Is.True, "the skipped result must not have been cached");
+            Assert.That(_mockServer.LogEntries.Count(), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task CheckUserAsync_NoKey_ThreeJoins_ThreeWarningsNoRequests()
+    {
+        _configService.GetCasApiKeyAsync(Arg.Any<CancellationToken>()).Returns((string?)null);
+
+        foreach (var userId in new long[] { 705, 706, 707 })
+            await _service.CheckUserAsync(UserIdentity.ForTest(userId), CreateCasConfig());
+
+        var warnings = _mockLogger.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(ILogger.Log)
+                           && (LogLevel)call.GetArguments()[0]! == LogLevel.Warning);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_mockServer.LogEntries, Is.Empty);
+            Assert.That(warnings, Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public async Task CheckUserAsync_ApiReturns401_FailsOpenAndIsNotCached()
+    {
+        var user = UserIdentity.ForTest(708);
+        StubCheck(401, """{"ok":false,"error_code":401,"description":"Invalid API key"}""");
+
+        var first = await _service.CheckUserAsync(user, CreateCasConfig());
+        var second = await _service.CheckUserAsync(user, CreateCasConfig());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.IsBanned, Is.False);
+            Assert.That(second.IsBanned, Is.False);
+            Assert.That(_mockServer.LogEntries.Count(), Is.EqualTo(2), "a refused key must not be cached");
+        }
+    }
+
+    #endregion
+
     #region Helper Methods
+
+    private void StubCheck(int statusCode, string body) =>
+        _mockServer
+            .Given(Request.Create().WithPath("/check").UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(statusCode)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(body));
 
     private CasConfig CreateCasConfig(TimeSpan? timeout = null)
     {
