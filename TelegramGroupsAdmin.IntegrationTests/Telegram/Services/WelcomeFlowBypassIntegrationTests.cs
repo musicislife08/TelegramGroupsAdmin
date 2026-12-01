@@ -121,6 +121,7 @@ public class WelcomeFlowBypassIntegrationTests
         services.AddDataProtection();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         // Telegram-API-sourced service is the only dependency we mock. See the

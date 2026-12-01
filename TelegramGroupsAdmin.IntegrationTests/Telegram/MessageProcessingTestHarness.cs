@@ -72,6 +72,7 @@ internal static class MessageProcessingTestHarness
         //    the same welcome_config JSONB path production reads. ──
         services.AddScoped<IConfigRepository, ConfigRepository>();
         services.AddScoped<IContentDetectionConfigRepository, ContentDetectionConfigRepository>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         // ── Real: the gate under test ──

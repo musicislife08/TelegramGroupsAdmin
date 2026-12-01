@@ -23,6 +23,7 @@ public class ConfigServiceTests
 {
     private IConfigRepository _repo = null!;
     private IContentDetectionConfigRepository _cdRepo = null!;
+    private ISystemConfigRepository _systemRepo = null!;
     private IAuditService _audit = null!;
     private HybridCache _cache = null!;
     private ServiceProvider _serviceProvider = null!;
@@ -33,6 +34,7 @@ public class ConfigServiceTests
     {
         _repo = Substitute.For<IConfigRepository>();
         _cdRepo = Substitute.For<IContentDetectionConfigRepository>();
+        _systemRepo = Substitute.For<ISystemConfigRepository>();
         _audit = Substitute.For<IAuditService>();
 
         var services = new ServiceCollection();
@@ -40,7 +42,7 @@ public class ConfigServiceTests
         _serviceProvider = services.BuildServiceProvider();
         _cache = _serviceProvider.GetRequiredService<HybridCache>();
 
-        _sut = new ConfigService(_repo, _cdRepo, _audit, _cache, NullLogger<ConfigService>.Instance);
+        _sut = new ConfigService(_repo, _cdRepo, _systemRepo, _audit, _cache, NullLogger<ConfigService>.Instance);
     }
 
     [TearDown]
@@ -217,6 +219,111 @@ public class ConfigServiceTests
 
         Assert.ThrowsAsync<ArgumentException>(async () =>
             await _sut.SaveBotTokenAsync(string.Empty, actor));
+    }
+
+    // ------------------------------------------------------------------
+    // CAS API key (stored in the encrypted key store; plaintext must not appear in audit)
+    // ------------------------------------------------------------------
+
+    [Test]
+    public async Task GetCasApiKeyAsync_ReturnsStoredKey()
+    {
+        _systemRepo.GetApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(new ApiKeysConfig { Cas = "cas-key" });
+
+        Assert.That(await _sut.GetCasApiKeyAsync(), Is.EqualTo("cas-key"));
+    }
+
+    [TestCase(null)]
+    [TestCase("   ")]
+    public async Task GetCasApiKeyAsync_NoUsableKey_ReturnsNull(string? stored)
+    {
+        _systemRepo.GetApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(new ApiKeysConfig { Cas = stored });
+
+        Assert.That(await _sut.GetCasApiKeyAsync(), Is.Null);
+    }
+
+    [Test]
+    public async Task GetCasApiKeyAsync_NothingStored_ReturnsNull()
+    {
+        _systemRepo.GetApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns((ApiKeysConfig?)null);
+
+        Assert.That(await _sut.GetCasApiKeyAsync(), Is.Null);
+    }
+
+    [Test]
+    public async Task SaveCasApiKeyAsync_TrimsAndPreservesOtherKeys()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.Decrypted(new ApiKeysConfig { VirusTotal = "vt" }));
+
+        await _sut.SaveCasApiKeyAsync("  cas-key\n", actor);
+
+        await _systemRepo.Received(1).SaveApiKeysAsync(
+            Arg.Is<ApiKeysConfig>(k => k!.Cas == "cas-key" && k.VirusTotal == "vt"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SaveCasApiKeyAsync_NothingStoredYet_CreatesKeys()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.NotStored());
+
+        await _sut.SaveCasApiKeyAsync("cas-key", actor);
+
+        await _systemRepo.Received(1).SaveApiKeysAsync(
+            Arg.Is<ApiKeysConfig>(k => k!.Cas == "cas-key"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SaveCasApiKeyAsync_Blank_ClearsKey()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.Decrypted(new ApiKeysConfig { Cas = "old" }));
+
+        await _sut.SaveCasApiKeyAsync("  ", actor);
+
+        await _systemRepo.Received(1).SaveApiKeysAsync(
+            Arg.Is<ApiKeysConfig>(k => k!.Cas == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public void SaveCasApiKeyAsync_StoredKeysUndecryptable_ThrowsAndDoesNotSave()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.Undecryptable());
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await _sut.SaveCasApiKeyAsync("cas-key", actor));
+
+        _systemRepo.DidNotReceiveWithAnyArgs().SaveApiKeysAsync(default!);
+        _audit.DidNotReceiveWithAnyArgs().LogEventAsync(default, default!, default, default);
+    }
+
+    [Test]
+    public async Task SaveCasApiKeyAsync_AuditValueDoesNotContainPlaintext()
+    {
+        var actor = Actor.FromWebUser("user-1", "u@e.com");
+        _systemRepo.ReadApiKeysAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiKeysReadResult.NotStored());
+
+        await _sut.SaveCasApiKeyAsync("cas-key", actor);
+
+        await _audit.Received(1).LogEventAsync(
+            AuditEventType.ConfigurationChanged,
+            actor,
+            target: null,
+            value: Arg.Is<string>(v => v == "cas_api_key:configured=True" && !v.Contains("cas-key")),
+            Arg.Any<CancellationToken>());
     }
 
     // ------------------------------------------------------------------

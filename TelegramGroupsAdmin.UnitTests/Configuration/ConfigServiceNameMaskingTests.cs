@@ -33,6 +33,7 @@ public class ConfigServiceNameMaskingTests
         _sut = new ConfigService(
             _repository,
             Substitute.For<IContentDetectionConfigRepository>(),
+            Substitute.For<ISystemConfigRepository>(),
             Substitute.For<IAuditService>(),
             cache,
             NullLogger<ConfigService>.Instance);

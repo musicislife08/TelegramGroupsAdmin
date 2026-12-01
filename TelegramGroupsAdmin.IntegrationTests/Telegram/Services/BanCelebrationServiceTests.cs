@@ -139,6 +139,7 @@ public class BanCelebrationServiceTests
         services.AddDataProtection();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         // Register mocked external services
