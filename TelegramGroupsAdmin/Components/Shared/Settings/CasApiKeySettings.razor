@@ -29,7 +29,7 @@
                    Color="Color.Primary"
                    Class="cas-api-key-save mt-2"
                    OnClick="@SaveAsync"
-                   Disabled="@_isSaving"
+                   Disabled="@(_isSaving || !_loaded)"
                    StartIcon="@Icons.Material.Filled.Save">
             @if (_isSaving)
             {

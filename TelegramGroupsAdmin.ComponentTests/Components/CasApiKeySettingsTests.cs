@@ -127,6 +127,31 @@ public class CasApiKeySettingsTests : CasApiKeySettingsTestContext
         cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Not.Contain("CAS checks are not running")));
     }
 
+    /// <summary>
+    /// If the stored key could not be loaded the field is empty; saving then would clear a key that
+    /// may well exist. Save stays disabled until a load has succeeded.
+    /// </summary>
+    [Test]
+    public void LoadFails_SaveIsDisabled()
+    {
+        ConfigService.GetCasApiKeyAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
+
+        var cut = Render<CasApiKeySettings>(p => p.Add(x => x.CasEnabled, true));
+
+        cut.WaitForAssertion(() => ConfigService.Received(1).GetCasApiKeyAsync(Arg.Any<CancellationToken>()));
+        Assert.That(cut.Find("button.cas-api-key-save").HasAttribute("disabled"), Is.True);
+    }
+
+    [Test]
+    public void LoadSucceeds_SaveIsEnabled()
+    {
+        var cut = Render<CasApiKeySettings>(p => p.Add(x => x.CasEnabled, true));
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Find("button.cas-api-key-save").HasAttribute("disabled"), Is.False));
+    }
+
     [Test]
     public async Task Save_ServiceThrows_ShowsNoCrashAndKeepsWarning()
     {
