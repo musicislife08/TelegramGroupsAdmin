@@ -11,6 +11,7 @@ public sealed class ChatMetrics
 {
     private readonly Counter<long> _healthCheckTotal;
     private readonly Counter<long> _markedInactiveTotal;
+    private readonly Counter<long> _reactivatedTotal;
     private readonly Counter<long> _messagesTotal;
     private readonly Counter<long> _userJoinsTotal;
     private readonly Counter<long> _userLeavesTotal;
@@ -30,7 +31,11 @@ public sealed class ChatMetrics
 
         _markedInactiveTotal = _meter.CreateCounter<long>(
             "tga.chats.marked_inactive_total",
-            description: "Chats marked inactive after consecutive failures");
+            description: "Chats marked inactive because Telegram reported the bot has no access");
+
+        _reactivatedTotal = _meter.CreateCounter<long>(
+            "tga.chats.reactivated_total",
+            description: "Chats marked active again because Telegram reported the bot is admin");
 
         _messagesTotal = _meter.CreateCounter<long>(
             "tga.chats.messages_total",
@@ -53,6 +58,11 @@ public sealed class ChatMetrics
     public void RecordChatMarkedInactive()
     {
         _markedInactiveTotal.Add(1);
+    }
+
+    public void RecordChatReactivated()
+    {
+        _reactivatedTotal.Add(1);
     }
 
     public void RecordMessage(string type)

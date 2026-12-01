@@ -59,6 +59,7 @@ public class ConfigServiceIntegrationTests
         services.AddScoped<IContentDetectionConfigRepository, ContentDetectionConfigRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         _serviceProvider = services.BuildServiceProvider();
@@ -84,6 +85,33 @@ public class ConfigServiceIntegrationTests
     {
         await using var context = await _contextFactory!.CreateDbContextAsync();
         return await context.AuditLogs.OrderByDescending(a => a.Id).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// Anchor: the canonical global config row (<see cref="GoldenDatasetConstants.SystemConfig.GlobalChatId"/>),
+    /// whose encrypted <c>api_keys</c> already holds the canonical AI connection key. The save is the
+    /// assertion subject: it must round-trip through real encryption and leave the other keys alone.
+    /// </summary>
+    [Test]
+    public async Task SaveCasApiKeyAsync_RoundTripsEncrypted_AndKeepsCanonicalKeys()
+    {
+        var systemRepo = _serviceProvider!.GetRequiredService<ISystemConfigRepository>();
+
+        // Guard: canonical keys are readable and carry no CAS key yet.
+        var before = await systemRepo.GetApiKeysAsync();
+        Assert.That(before, Is.Not.Null, "canonical api_keys must decrypt");
+        Assert.That(before!.Cas, Is.Null);
+        Assert.That(before.AIConnectionKeys, Is.Not.Empty, "canonical AI connection key must be present");
+        var aiKeysBefore = before.AIConnectionKeys.ToDictionary();
+
+        await _sut!.SaveCasApiKeyAsync("cas-key", TestActor);
+
+        Assert.That(await _sut.GetCasApiKeyAsync(), Is.EqualTo("cas-key"));
+        var after = await systemRepo.GetApiKeysAsync();
+        Assert.That(after!.AIConnectionKeys, Is.EquivalentTo(aiKeysBefore));
+
+        var lastEntry = await GetLatestAuditLogAsync();
+        Assert.That(lastEntry!.Value, Is.EqualTo("cas_api_key:configured=True"));
     }
 
     [Test]

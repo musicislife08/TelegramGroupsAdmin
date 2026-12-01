@@ -17,6 +17,7 @@ namespace TelegramGroupsAdmin.Configuration.Services;
 public class ConfigService(
     IConfigRepository repository,
     IContentDetectionConfigRepository contentDetectionRepository,
+    ISystemConfigRepository systemConfigRepository,
     IAuditService auditService,
     HybridCache cache,
     ILogger<ConfigService> logger) : IConfigService
@@ -322,6 +323,42 @@ public class ConfigService(
         await auditService.LogEventAsync(AuditEventType.ConfigurationChanged, initiator, target: null, value: "TelegramBotToken", ct);
         await cache.RemoveAsync("cfg_bot_token", ct);
         logger.LogInformation("Telegram bot token saved by {Actor}", initiator.DisplayName);
+    }
+
+    // ============================================================================
+    // CAS API key (encrypted key store; never cached, never logged, never audited in plaintext)
+    // ============================================================================
+
+    public async Task<string?> GetCasApiKeyAsync(CancellationToken ct = default)
+    {
+        var apiKeys = await systemConfigRepository.GetApiKeysAsync(ct);
+        return string.IsNullOrWhiteSpace(apiKeys?.Cas) ? null : apiKeys.Cas;
+    }
+
+    public async Task SaveCasApiKeyAsync(string? apiKey, Actor initiator, CancellationToken ct = default)
+    {
+        var trimmedKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+
+        // The key is sent as an HTTP Authorization header. One that cannot form a valid header would make
+        // every CAS check fail open, so refuse it here. The message must not echo the key.
+        if (trimmedKey != null && trimmedKey.Any(c => c is < '!' or > '~'))
+            throw new ArgumentException(
+                "The CAS API key must contain only printable ASCII characters, with no spaces or line breaks.",
+                nameof(apiKey));
+
+        // Strict read: a lenient read returns null for undecryptable keys, and saving over that would wipe them.
+        var stored = await systemConfigRepository.ReadApiKeysAsync(ct);
+        if (stored.Status == ApiKeysReadStatus.Undecryptable)
+            throw new InvalidOperationException("Stored API keys cannot be read; refusing to overwrite them.");
+
+        var apiKeys = stored.Keys ?? new ApiKeysConfig();
+        apiKeys.Cas = trimmedKey;
+        await systemConfigRepository.SaveApiKeysAsync(apiKeys, ct);
+
+        // Audit value MUST NOT contain the key — only whether one is configured.
+        await auditService.LogEventAsync(AuditEventType.ConfigurationChanged, initiator, target: null,
+            value: $"cas_api_key:configured={apiKeys.Cas != null}", ct);
+        logger.LogInformation("CAS API key {Change} by {Actor}", apiKeys.Cas != null ? "saved" : "cleared", initiator.DisplayName);
     }
 
     // ============================================================================

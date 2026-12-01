@@ -1,0 +1,103 @@
+@using TelegramGroupsAdmin.Configuration.Services
+@using TelegramGroupsAdmin.Core.Extensions
+@using TelegramGroupsAdmin.Core.Models
+@inject IConfigService ConfigService
+@inject ISnackbar Snackbar
+
+@* Combot API key for the CAS check on join. Global only: stored in the encrypted key store,
+   never in the welcome config. The CAS API refuses every request that does not carry it. *@
+<MudStack Spacing="2" Class="mb-4">
+    @if (_loaded && CasEnabled && !_hasSavedKey)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true">
+            CAS checks are not running: no API key is saved.
+        </MudAlert>
+    }
+
+    <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="2">
+        <MudTextField @bind-Value="_apiKey"
+                      Label="API Key"
+                      Variant="Variant.Outlined"
+                      InputType="@(_showApiKey ? InputType.Text : InputType.Password)"
+                      HelperText="Combot API key. Get one at https://cas.chat/api"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@(_showApiKey ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                      OnAdornmentClick="@(() => _showApiKey = !_showApiKey)">
+        </MudTextField>
+
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   Class="cas-api-key-save mt-2"
+                   OnClick="@SaveAsync"
+                   Disabled="@(_isSaving || !_loaded)"
+                   StartIcon="@Icons.Material.Filled.Save">
+            @if (_isSaving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                <text>&nbsp;Saving...</text>
+            }
+            else
+            {
+                <text>Save API Key</text>
+            }
+        </MudButton>
+    </MudStack>
+</MudStack>
+
+@code {
+    [CascadingParameter] private WebUserIdentity? WebUser { get; set; }
+
+    /// <summary>
+    /// Whether the CAS check is switched on in the form around this component. Drives the
+    /// "not running" warning; the key itself is saved independently of that form.
+    /// </summary>
+    [Parameter]
+    public bool CasEnabled { get; set; }
+
+    private string? _apiKey;
+    private bool _hasSavedKey;
+    private bool _loaded;
+    private bool _isSaving;
+    private bool _showApiKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (WebUser is null) return;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _apiKey = await ConfigService.GetCasApiKeyAsync();
+            _hasSavedKey = _apiKey != null;
+            _loaded = true;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading CAS API key: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _isSaving = true;
+        try
+        {
+            await ConfigService.SaveCasApiKeyAsync(_apiKey, WebUser!.ToActor());
+            await LoadAsync();
+
+            Snackbar.Add(_hasSavedKey ? "CAS API key saved" : "CAS API key cleared", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving CAS API key: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

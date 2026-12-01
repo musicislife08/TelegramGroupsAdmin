@@ -75,6 +75,7 @@ public class SystemAccountBypassTests
         services.AddSingleton<IDataProtectionProvider>(PostgresFixture.SharedDataProtectionProvider);
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         // Register a mock content detection engine that should NEVER be called for system accounts

@@ -93,6 +93,16 @@
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">
                                     Automatically bans users listed in the Combot Anti-Spam database (known spammers).
                                 </MudText>
+                                @if (Chat == null)
+                                {
+                                    <CasApiKeySettings CasEnabled="@_config.JoinSecurity.Cas.Enabled" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">
+                                        The CAS API key is set in the global settings.
+                                    </MudText>
+                                }
                                 <MudGrid>
                                     <MudItem xs="12" md="6">
                                         <MudTextField @bind-Value="_config.JoinSecurity.Cas.ApiUrl"

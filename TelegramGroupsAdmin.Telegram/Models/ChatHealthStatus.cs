@@ -18,4 +18,7 @@ public class ChatHealthStatus
     public int AdminCount { get; set; }
     public ChatHealthStatusType Status { get; set; } = ChatHealthStatusType.Unknown;
     public List<string> Warnings { get; set; } = [];
+
+    /// <summary>What this check learned about the bot's access; drives the chat's active flag.</summary>
+    public ChatAccessOutcome AccessOutcome { get; set; } = ChatAccessOutcome.NoAnswer;
 }

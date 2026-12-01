@@ -108,19 +108,23 @@ public class ManagedChatsRepository : IManagedChatsRepository
             .AnyAsync(mc => mc.ChatId == chatId && mc.IsActive == true && mc.IsAdmin == true && mc.IsDeleted == false, cancellationToken);
     }
 
-    public async Task MarkInactiveAsync(ChatIdentity chat, CancellationToken cancellationToken = default)
+    public async Task<bool> SetBotAdminStateAsync(ChatIdentity chat, bool isAdmin, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        // A soft-deleted chat is no longer managed; an answer about the bot's access must not revive it.
         var entity = await context.ManagedChats
-            .FirstOrDefaultAsync(mc => mc.ChatId == chat.Id, cancellationToken);
+            .FirstOrDefaultAsync(mc => mc.ChatId == chat.Id && !mc.IsDeleted, cancellationToken);
 
-        if (entity != null)
-        {
-            entity.IsActive = false;
-            await context.SaveChangesAsync(cancellationToken);
+        if (entity == null || (entity.IsActive == isAdmin && entity.IsAdmin == isAdmin))
+            return false;
 
-            _logger.LogInformation("Marked {Chat} as inactive", chat.ToLogInfo());
-        }
+        entity.IsActive = isAdmin;
+        entity.IsAdmin = isAdmin;
+        await context.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Marked {Chat} as {State}: bot admin = {IsAdmin}",
+            chat.ToLogInfo(), isAdmin ? "active" : "inactive", isAdmin);
+        return true;
     }
 
     public async Task UpdateLastSeenAsync(long chatId, DateTimeOffset timestamp, CancellationToken cancellationToken = default)

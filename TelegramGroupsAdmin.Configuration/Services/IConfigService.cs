@@ -89,6 +89,18 @@ public interface IConfigService
     ValueTask<string?> GetBotTokenAsync(CancellationToken ct = default);
     Task SaveBotTokenAsync(string botToken, Actor initiator, CancellationToken ct = default);
 
+    // --- CAS API key (encrypted key store, global only, audited on mutation) ---
+
+    /// <summary>The stored Combot API key for CAS, or null when none is stored or it is blank. Not cached.</summary>
+    Task<string?> GetCasApiKeyAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Store the Combot API key for CAS (trimmed); null or blank clears it. Changes only the CAS key.
+    /// Throws <see cref="InvalidOperationException"/> when the stored keys cannot be read, rather than overwrite them,
+    /// and <see cref="ArgumentException"/> for a key that cannot form an HTTP header (spaces, line breaks, non-ASCII).
+    /// </summary>
+    Task SaveCasApiKeyAsync(string? apiKey, Actor initiator, CancellationToken ct = default);
+
     // --- Invite link (per-chat cached value, audited on mutation) ---
     ValueTask<string?> GetInviteLinkAsync(long chatId, CancellationToken ct = default);
     Task SaveInviteLinkAsync(ChatIdentity chat, string inviteLink, Actor initiator, CancellationToken ct = default);

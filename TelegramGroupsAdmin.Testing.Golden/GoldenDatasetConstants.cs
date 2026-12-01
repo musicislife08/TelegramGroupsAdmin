@@ -182,6 +182,32 @@ public static class GoldenDatasetConstants
     }
 
     /// <summary>
+    /// Managed chat anchors for the "active flag mirrors Telegram" tests
+    /// (<c>ManagedChatsRepository.SetBotAdminStateAsync</c>), from <c>canonical/03_managed_chats.sql</c>.
+    /// </summary>
+    public static class ChatActivity
+    {
+        /// <summary>
+        /// Offroad Crew — the bot is still admin but the chat was left inactive by the 2026-11-24
+        /// Bot API outage (canonical edit 2026-11-30): is_active=false, is_admin=true, bot_status=1,
+        /// is_deleted=false. The only non-deleted inactive chat in canonical.
+        /// </summary>
+        public const long InactiveAdminChatId = -100083453792205L;
+
+        /// <summary>
+        /// Travelers Group — untouched canonical row: is_active=true, is_admin=true, bot_status=1,
+        /// is_deleted=false. Referenced by no other test, so a test may flip its flags freely.
+        /// </summary>
+        public const long ActiveAdminChatId = -100064232965393L;
+
+        /// <summary>
+        /// Test Group — untouched canonical soft-deleted row: is_deleted=true, is_active=false,
+        /// is_admin=false, bot_status=2 (the "Test Group: soft-deleted edge case" recipe in CLAUDE.md Part 2).
+        /// </summary>
+        public const long SoftDeletedChatId = -100086877127767L;
+    }
+
+    /// <summary>
     /// Content detection config anchors from <c>canonical/05_content_detection_configs.sql</c>.
     /// </summary>
     public static class ContentDetectionConfigs

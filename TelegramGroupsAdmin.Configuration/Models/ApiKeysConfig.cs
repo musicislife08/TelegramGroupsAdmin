@@ -21,6 +21,12 @@ public class ApiKeysConfig
     public string? SendGrid { get; set; }
 
     /// <summary>
+    /// Combot API key for the CAS (Combot Anti-Spam) check on join (https://cas.chat/api).
+    /// The CAS API rejects every request that does not carry one.
+    /// </summary>
+    public string? Cas { get; set; }
+
+    /// <summary>
     /// Per-connection API keys for AI providers.
     /// Maps connection ID (from AIProviderConfig.Connections) to API key.
     /// Supports multiple connections of the same provider type (e.g., multiple OpenAI accounts).
@@ -34,6 +40,7 @@ public class ApiKeysConfig
     {
         return !string.IsNullOrWhiteSpace(VirusTotal) ||
                !string.IsNullOrWhiteSpace(SendGrid) ||
+               !string.IsNullOrWhiteSpace(Cas) ||
                AIConnectionKeys.Count > 0;
     }
 

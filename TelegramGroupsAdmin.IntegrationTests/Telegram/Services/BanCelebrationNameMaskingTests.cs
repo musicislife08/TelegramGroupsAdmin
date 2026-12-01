@@ -80,6 +80,7 @@ public class BanCelebrationNameMaskingTests
         services.AddHybridCache();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ISystemConfigRepository, SystemConfigRepository>();
         services.AddScoped<IConfigService, ConfigService>();
 
         // Real identity service; no rescans

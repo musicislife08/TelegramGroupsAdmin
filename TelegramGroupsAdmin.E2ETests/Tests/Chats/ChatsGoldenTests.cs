@@ -7,8 +7,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Chats;
 
 /// <summary>
 /// The Chat Management table on canonical managed chats, as the Owner (who sees every chat). Read-only.
-/// Expected rows, ids and statuses are read from this test's clone; the canonical inactive chats are the
-/// soft-deleted ones, so they only render under "Show deleted chats".
+/// Expected rows, ids and statuses are read from this test's clone. The inactive anchor is picked from
+/// the soft-deleted chats, which only render under "Show deleted chats" (canonical also has one
+/// inactive chat that is not deleted: <c>GoldenDatasetConstants.ChatActivity.InactiveAdminChatId</c>).
 /// </summary>
 [TestFixture]
 public class ChatsGoldenTests : GoldenE2ETestBase

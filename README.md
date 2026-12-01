@@ -89,10 +89,7 @@ A self-hosted Blazor Server application designed for homelab deployment, combini
 - **AI Provider** (one of): OpenAI, Azure OpenAI, Anthropic (Claude), OpenRouter, or local OpenAI-compatible server (Ollama, LM Studio, vLLM) - for spam detection and vision analysis
 - **VirusTotal** - File threat intelligence
 - **SendGrid** - Email verification and notifications
-
-**Free Services (no key required):**
-
-- **CAS.chat** - Spam user database (free public API)
+- **CAS.chat** - Spam user database (free; requires a Combot API key from https://cas.chat/api)
 
 **Security:**
 
@@ -109,7 +106,7 @@ A self-hosted Blazor Server application designed for homelab deployment, combini
   - [Telegram Bot Token](https://t.me/BotFather)
   - AI Provider API Key (one of): [OpenAI](https://platform.openai.com/api-keys), [Anthropic](https://console.anthropic.com/settings/keys), Azure OpenAI, OpenRouter, or a local OpenAI-compatible server
   - [VirusTotal API Key](https://www.virustotal.com/gui/my-apikey)
-  - [CAS.chat](https://cas.chat/) (free, no key needed)
+  - [CAS.chat API Key](https://cas.chat/api) (free)
   - [SendGrid API Key](https://app.sendgrid.com/settings/api_keys)
 
 ### Installation

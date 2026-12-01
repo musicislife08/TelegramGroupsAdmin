@@ -89,24 +89,6 @@ public class BotChatService(
         apiMetrics.RecordTelegramApiCall("leave_chat", success: true);
     }
 
-    public async Task<bool> CheckHealthAsync(ChatIdentity chat, CancellationToken ct = default)
-    {
-        try
-        {
-            // Basic health check - can we get chat info?
-            var chatInfo = await chatHandler.GetChatAsync(chat.Id, ct);
-            apiMetrics.RecordTelegramApiCall("get_chat", success: true);
-            return chatInfo != null;
-        }
-        catch (Exception ex)
-        {
-            apiMetrics.RecordTelegramApiCall("get_chat", success: false);
-            apiMetrics.RecordTelegramApiError(ex is ApiRequestException apiEx ? apiEx.ErrorCode.ToString() : ex.GetType().Name);
-            logger.LogWarning(ex, "Health check failed for {Chat}", chat.ToLogDebug());
-            return false;
-        }
-    }
-
     public IReadOnlyList<ChatIdentity> GetHealthyChatIdentities()
     {
         return healthCache.GetHealthyChatIdentities();

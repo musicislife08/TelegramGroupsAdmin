@@ -79,11 +79,11 @@ Navigate to **Settings** → **Content Detection** → **Detection Algorithms** 
 
 **What it does**: Looks up users in a global spammer database maintained by Combot
 
-**Why enable it**: Fast (~12ms), catches known spammers, no configuration needed
+**Why enable it**: Fast (~12ms), catches known spammers
 
 **How to configure**:
 - This isn't on the Detection Algorithms page — go to **Settings** → **Welcome** → **Join Security** and enable the **CAS** checkbox there instead
-- No additional configuration required
+- Paste your Combot API key into the **API Key** field in the CAS panel and save it (get a key at [cas.chat/api](https://cas.chat/api)); CAS checks do not run without one
 
 #### 3. Invisible Character Detection ✓
 
