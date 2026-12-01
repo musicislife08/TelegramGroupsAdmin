@@ -179,7 +179,6 @@
     private async Task LoadReportsAsync()
     {
         _loading = true;
-        StateHasChanged();
 
         try
         {
@@ -302,7 +301,6 @@
         finally
         {
             _loading = false;
-            StateHasChanged();
         }
     }
 
@@ -337,14 +335,12 @@
     {
         _selectedTypeFilter = newValue;
         ApplyFilters();
-        StateHasChanged();
     }
 
     private void OnStatusFilterChanged(StatusFilter newValue)
     {
         _selectedStatusFilter = newValue;
         ApplyFilters();
-        StateHasChanged();
     }
 
     private int CalculateReportPriority(Report report)
@@ -386,6 +382,23 @@
         return basePriority + (int)(alert.Score * 100);
     }
 
+    /// <summary>
+    /// Reports an action's result and reloads the queue. Every caller has already awaited the
+    /// moderation call, so Blazor will not render again until the reload finishes; the progress bar
+    /// for the reload is drawn here.
+    /// </summary>
+    private async Task ShowResultAndReloadAsync(ReviewActionResult result)
+    {
+        var severity = result.Success ? Severity.Success
+            : result.IsAlreadyHandled ? Severity.Warning
+            : Severity.Error;
+        Snackbar.Add(result.Message, severity);
+
+        _loading = true;
+        StateHasChanged();
+        await LoadReportsAsync();
+    }
+
     private async Task HandleProfileScanAction((ProfileScanAlertRecord Alert, ProfileScanAction Action) args)
     {
         var executor = WebUser!.ToActor();
@@ -396,11 +409,7 @@
             ProfileScanAction.Allow => await ReportActionsService.HandleProfileScanAllowAsync(args.Alert.Id, executor, cancellationToken: _cancellationTokenSource.Token),
             _ => new ReviewActionResult(false, "Unknown action")
         };
-        var severity = result.Success ? Severity.Success
-            : result.IsAlreadyHandled ? Severity.Warning
-            : Severity.Error;
-        Snackbar.Add(result.Message, severity);
-        await LoadReportsAsync();
+        await ShowResultAndReloadAsync(result);
     }
 
     private async Task HandleSpamAction((Report Report, ReportAction Action) args)
@@ -415,11 +424,7 @@
             ReportAction.Clean => await ReportActionsService.HandleContentCleanAsync(args.Report.Id, executor, cancellationToken: _cancellationTokenSource.Token),
             _ => new ReviewActionResult(false, "Unknown action")
         };
-        var severity = result.Success ? Severity.Success
-            : result.IsAlreadyHandled ? Severity.Warning
-            : Severity.Error;
-        Snackbar.Add(result.Message, severity);
-        await LoadReportsAsync();
+        await ShowResultAndReloadAsync(result);
     }
 
     private async Task HandleImpersonationAction((ImpersonationAlertRecord Alert, ImpersonationAction Action) args)
@@ -432,11 +437,7 @@
             ImpersonationAction.Trust => await ReportActionsService.HandleImpersonationTrustAsync(args.Alert.Id, executor, cancellationToken: _cancellationTokenSource.Token),
             _ => new ReviewActionResult(false, "Unknown action")
         };
-        var severity = result.Success ? Severity.Success
-            : result.IsAlreadyHandled ? Severity.Warning
-            : Severity.Error;
-        Snackbar.Add(result.Message, severity);
-        await LoadReportsAsync();
+        await ShowResultAndReloadAsync(result);
     }
 
     private async Task HandleExamAction(ExamCardAction args)
@@ -450,11 +451,7 @@
             ExamAction.Dismiss => await ReportActionsService.HandleExamDismissAsync(args.ExamResult.Id, executor, cancellationToken: _cancellationTokenSource.Token),
             _ => new ReviewActionResult(false, "Unknown action")
         };
-        var severity = result.Success ? Severity.Success
-            : result.IsAlreadyHandled ? Severity.Warning
-            : Severity.Error;
-        Snackbar.Add(result.Message, severity);
-        await LoadReportsAsync();
+        await ShowResultAndReloadAsync(result);
     }
 
     public void Dispose()

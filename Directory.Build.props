@@ -1,9 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- BL0012 (.NET 11 Razor analyzer) flags StateHasChanged() calls it considers redundant.
-         They were added because the UI was not updating without them, so each removal needs
-         its own testing; tracked in GitHub issue 585. Remove BL0012 here once that cleanup lands. -->
-    <!-- slopwatch-ignore: SW005 maintainer-approved temporary suppression of BL0012 for the .NET 11 upgrade; per-site removal needs UI testing and is tracked as a follow-up -->
-    <NoWarn>$(NoWarn);CA1873;BL0012</NoWarn>
+    <NoWarn>$(NoWarn);CA1873</NoWarn>
   </PropertyGroup>
 </Project>

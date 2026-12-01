@@ -29,7 +29,7 @@
                       DebounceInterval="300"
                       OnDebounceIntervalElapsed="OnSearchChanged"
                       Clearable="true"
-                      OnClearButtonClick="@(() => { _searchText = string.Empty; OnSearchChanged(); })" />
+                      OnClearButtonClick="@(async () => { _searchText = string.Empty; await OnSearchChanged(); })" />
     </MudPaper>
 
     @if (_loading)
@@ -451,7 +451,9 @@
     // Search
     // ============================================================================
 
-    private async void OnSearchChanged()
+    // async Task, not async void: Blazor awaits a Task handler and renders when it finishes, which is
+    // what shows the narrowed tab counts. An async void handler is never awaited, so nothing would.
+    private async Task OnSearchChanged()
     {
         // Cancel any previous search
         await _searchCts.CancelAsync();
@@ -468,7 +470,6 @@
 
             // Reload all visible tables
             await ReloadAllTablesAsync();
-            StateHasChanged();
         }
         catch (OperationCanceledException)
         {

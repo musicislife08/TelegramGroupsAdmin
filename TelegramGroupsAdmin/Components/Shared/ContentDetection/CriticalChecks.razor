@@ -165,7 +165,6 @@
         try
         {
             _loading = true;
-            StateHasChanged();
 
             // Load global content detection config (chat_id = 0)
             _config = await ConfigService.GetEffectiveContentDetectionAsync(0);
@@ -199,7 +198,6 @@
         finally
         {
             _loading = false;
-            StateHasChanged();
         }
     }
 
@@ -239,7 +237,6 @@
         try
         {
             _saving = true;
-            StateHasChanged();
 
             // Save the entire config (which now includes AlwaysRun in each sub-config)
             if (WebUser is null)
@@ -259,7 +256,6 @@
         finally
         {
             _saving = false;
-            StateHasChanged();
         }
     }
 

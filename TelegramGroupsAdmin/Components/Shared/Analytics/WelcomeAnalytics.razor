@@ -5,8 +5,6 @@
 @using TelegramGroupsAdmin.ContentDetection.Repositories
 @inject IAnalyticsRepository AnalyticsRepository
 @inject ISnackbar Snackbar
-@inject IJSRuntime JsRuntime
-@inject ILogger<WelcomeAnalytics> Logger
 
 <MudStack Spacing="4">
     @* Date Range Selector *@
@@ -229,28 +227,30 @@
 </MudStack>
 
 @code {
-    private bool _loading;
+    // The viewer's time zone, cascaded by MainLayout once the browser reports it.
+    [CascadingParameter] private TimeZoneInfo? UserTimeZone { get; set; }
+
+    // Starts true: the first load waits for the cascaded time zone and renders nothing until it
+    // ends, so the progress bar has to be up from the first render.
+    private bool _loading = true;
     private DateTimeOffset? _startDate;
     private DateTimeOffset? _endDate;
-    private string _timeZoneId = "America/New_York"; // Default timezone
+    private string _timeZoneId = "UTC";
+    private bool _initialLoadStarted;
 
     private WelcomeStatsSummary? _summary;
     private List<DailyWelcomeJoinTrend>? _dailyTrends;
     private WelcomeResponseDistribution? _distribution;
     private List<ChatWelcomeStats>? _chatStats;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        // Detect user's timezone from browser; keep the default if the interop call fails
-        try
-        {
-            _timeZoneId = await JsRuntime.InvokeAsync<string>("eval", "Intl.DateTimeFormat().resolvedOptions().timeZone");
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
-        {
-            // InvalidOperationException: interop is unavailable while prerendering
-            Logger.LogDebug(ex, "Browser time zone lookup failed; using {TimeZoneId}", _timeZoneId);
-        }
+        // The time zone may arrive after the first render; the first load starts when it does.
+        if (_initialLoadStarted || UserTimeZone is null)
+            return;
+
+        _initialLoadStarted = true;
+        _timeZoneId = UserTimeZone.Id;
         await LoadLast30Days();
     }
 
@@ -281,7 +281,6 @@
             return;
 
         _loading = true;
-        StateHasChanged();
 
         try
         {
@@ -305,7 +304,6 @@
         finally
         {
             _loading = false;
-            StateHasChanged();
         }
     }
 

@@ -136,7 +136,6 @@
     private async Task SaveAsync()
     {
         _isSaving = true;
-        StateHasChanged();
 
         try
         {
@@ -151,7 +150,6 @@
         finally
         {
             _isSaving = false;
-            StateHasChanged();
         }
     }
 

@@ -307,6 +307,20 @@
     [Parameter] public string BackupDirectory { get; set; } = "/data/backups";
     [Parameter] public EventCallback<BackupFileInfo> OnRestoreRequested { get; set; }
 
+    /// <summary>
+    /// Bumped by the parent after it changes the backup folder (a new backup, a passphrase
+    /// rotation). A parameter change reloads the list inside this component's own lifecycle, so
+    /// Blazor renders the result; a parent calling a method on this component would not.
+    /// </summary>
+    [Parameter] public int RefreshVersion { get; set; }
+
+    private string? _loadedDirectory;
+    private int? _loadedVersion;
+
+    // Loads can overlap (a folder change while the previous folder is still loading). Only the
+    // newest load writes its results, so an older one finishing last cannot replace them.
+    private int _loadGeneration;
+
     private List<BackupFileInfo> _backups = [];
     private List<TierGroup> _tierGroups = [];
     private readonly Dictionary<string, BackupRetentionInfo> _backupRetentionInfo = new();
@@ -331,24 +345,28 @@
         public List<BackupFileInfo> Backups { get; init; } = [];
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         if (WebUser is null) return;
+        if (BackupDirectory == _loadedDirectory && RefreshVersion == _loadedVersion) return;
 
+        _loadedDirectory = BackupDirectory;
+        _loadedVersion = RefreshVersion;
         await LoadBackupsAsync();
     }
 
-    public async Task LoadBackupsAsync()
+    private async Task LoadBackupsAsync()
     {
+        var generation = ++_loadGeneration;
+        var directory = BackupDirectory;
         _isLoading = true;
-        StateHasChanged();
 
         try
         {
             // Ensure directory exists
-            if (!Directory.Exists(BackupDirectory))
+            if (!Directory.Exists(directory))
             {
-                Directory.CreateDirectory(BackupDirectory);
+                Directory.CreateDirectory(directory);
                 _backups = [];
                 _unreadableCount = 0;
                 return;
@@ -358,7 +376,7 @@
             // so one bad file never hides the others.
             List<BackupFileInfo> backups = [];
             var unreadable = 0;
-            foreach (var filepath in Directory.GetFiles(BackupDirectory, "*.tar.gz"))
+            foreach (var filepath in Directory.GetFiles(directory, "*.tar.gz"))
             {
                 var state = await ArchiveRotator.InspectAsync(filepath);
                 if (state is not (BackupFileState.Encrypted or BackupFileState.Plain))
@@ -375,6 +393,9 @@
                     IsEncrypted = state == BackupFileState.Encrypted
                 });
             }
+
+            if (generation != _loadGeneration)
+                return;
 
             _unreadableCount = unreadable;
             _backups = backups
@@ -401,13 +422,17 @@
         }
         catch (Exception ex)
         {
+            // A newer load owns the list and the error display; drop this one's failure.
+            if (generation != _loadGeneration)
+                return;
+
             Snackbar.Add($"Failed to load backups: {ex.Message}", Severity.Error);
             _backups = [];
         }
         finally
         {
-            _isLoading = false;
-            StateHasChanged();
+            if (generation == _loadGeneration)
+                _isLoading = false;
         }
     }
 

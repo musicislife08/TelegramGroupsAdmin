@@ -151,7 +151,6 @@
                 _selectedTags.Add(tagEditResult.TagName);
 
                 Snackbar.Add($"Tag '{tagEditResult.TagName}' created successfully", Severity.Success);
-                StateHasChanged();
             }
             catch (Exception ex)
             {

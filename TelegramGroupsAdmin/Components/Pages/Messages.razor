@@ -674,7 +674,6 @@
     {
         _selectedChatId = null;
         _allMessages.Clear();
-        StateHasChanged();
     }
 
     private async Task LoadChatMessagesAsync(long chatId)
@@ -1463,7 +1462,6 @@
                         UserTags = messageWrapper.UserTags,
                         UserNotes = messageWrapper.UserNotes
                     };
-                    StateHasChanged();
                 }
             }
 
@@ -1656,7 +1654,6 @@
     private void HandleReplyToClick(int messageId)
     {
         _replyToMessageId = messageId;
-        StateHasChanged();
 
         Logger.LogDebug("Started reply to message {MessageId}", messageId);
     }
@@ -1668,7 +1665,6 @@
     {
         _isEditingMessageId = null;
         _editingOriginalText = null;
-        StateHasChanged();
     }
 
     /// <summary>
@@ -1677,7 +1673,6 @@
     private void CancelReply()
     {
         _replyToMessageId = null;
-        StateHasChanged();
     }
 
     /// <summary>

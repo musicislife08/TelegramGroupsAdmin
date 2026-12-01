@@ -177,7 +177,7 @@ else
 
         <!-- Backup Browser Section -->
         <MudItem xs="12">
-            <BackupBrowser BackupDirectory="@_currentBackupDirectory" OnRestoreRequested="RestoreFromBrowser" @ref="_backupBrowser" />
+            <BackupBrowser BackupDirectory="@_currentBackupDirectory" OnRestoreRequested="RestoreFromBrowser" RefreshVersion="@_backupBrowserVersion" />
         </MudItem>
 
         <!-- Backup Configuration Section -->
@@ -291,7 +291,10 @@ else
     private string? _uploadTempFilePath;
 
     // Backup browser reference
-    private BackupBrowser? _backupBrowser;
+    // Bumped by the button handlers that change the backup folder. The new value reaches the
+    // browser when Blazor re-renders this component at the end of the handler, so a bump made
+    // outside an event handler would also need a render.
+    private int _backupBrowserVersion;
 
     [CascadingParameter] private WebUserIdentity? WebUser { get; set; }
 
@@ -346,7 +349,6 @@ else
             return;
 
         _isSavingConfig = true;
-        StateHasChanged();
 
         try
         {
@@ -376,7 +378,6 @@ else
         finally
         {
             _isSavingConfig = false;
-            StateHasChanged();
         }
     }
 
@@ -414,7 +415,6 @@ else
         {
             _encryptionConfigured = true;
             Snackbar.Add("Backup encryption enabled! You can now create backups.", Severity.Success);
-            StateHasChanged();
         }
     }
 
@@ -434,8 +434,7 @@ else
         }
 
         // The dialog can repair or delete backups even when it is then cancelled
-        if (_backupBrowser != null)
-            await _backupBrowser.LoadBackupsAsync();
+        _backupBrowserVersion++;
     }
 
     private async Task CreateManualBackup()
@@ -443,7 +442,6 @@ else
         _isExporting = true;
         _lastBackupSize = 0;
         _lastBackupFilename = null;
-        StateHasChanged();
 
         try
         {
@@ -471,10 +469,7 @@ else
             Snackbar.Add(message, Severity.Success);
 
             // Refresh backup browser to show new file
-            if (_backupBrowser != null)
-            {
-                await _backupBrowser.LoadBackupsAsync();
-            }
+            _backupBrowserVersion++;
         }
         catch (Exception ex)
         {
@@ -483,7 +478,6 @@ else
         finally
         {
             _isExporting = false;
-            StateHasChanged();
         }
     }
 
@@ -493,7 +487,6 @@ else
         _uploadMetadata = null;
         _uploadIsEncrypted = false;
         _confirmWipe = false;
-        StateHasChanged();
 
         if (file == null)
         {
@@ -531,8 +524,6 @@ else
             _selectedFile = null;
             CleanupTempFile();
         }
-
-        StateHasChanged();
     }
 
     private async Task RestoreFromUpload()
