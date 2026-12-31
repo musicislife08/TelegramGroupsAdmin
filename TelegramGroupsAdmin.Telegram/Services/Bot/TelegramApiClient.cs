@@ -127,8 +127,8 @@ public class TelegramApiClient : ITelegramApiClient
     // USER / BOT OPERATIONS
     // ═══════════════════════════════════════════════════════════════════════════
 
-    public Task<User> GetMeAsync(CancellationToken ct = default)
-        => _client.GetMe(ct);
+    public async Task<User> GetMeAsync(CancellationToken ct = default)
+        => await _client.GetMe(ct);
 
     public Task<UserProfilePhotos> GetUserProfilePhotosAsync(long userId, int offset = 0, int limit = 100, CancellationToken ct = default)
         => _client.GetUserProfilePhotos(userId, offset: offset, limit: limit, cancellationToken: ct);

@@ -65,7 +65,6 @@ TelegramGroupsAdmin is built on the shoulders of many excellent open-source proj
 
 ### Utilities & Parsing
 - **AngleSharp** - MIT License - https://github.com/AngleSharp/AngleSharp
-- **CsvHelper** - Dual License (MS-PL or Apache 2.0) - https://github.com/JoshClose/CsvHelper
 - **DiffPlex** - Apache License 2.0 - https://github.com/mmanela/diffplex
 - **SkiaSharp** - MIT License - https://github.com/mono/SkiaSharp
   - **Note:** Wraps Google's Skia graphics library (BSD-3-Clause). Native binaries supplied by SkiaSharp.NativeAssets.Linux.NoDependencies.
