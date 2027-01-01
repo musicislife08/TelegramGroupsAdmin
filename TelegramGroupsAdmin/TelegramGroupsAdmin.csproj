@@ -15,7 +15,6 @@
         <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
         <PackageReference Include="Blazor-ApexCharts" />
         <PackageReference Include="ByteSize" />
-        <PackageReference Include="CsvHelper" />
         <PackageReference Include="Dapper" />
         <PackageReference Include="DiffPlex" />
         <PackageReference Include="HumanCron" />
@@ -48,7 +47,6 @@
         <PackageReference Include="Serilog.Sinks.OpenTelemetry" />
         <PackageReference Include="Serilog.Sinks.Seq" />
         <PackageReference Include="Telegram.Bot" />
-        <PackageReference Include="TimeZoneConverter" />
     </ItemGroup>
 
     <ItemGroup>
