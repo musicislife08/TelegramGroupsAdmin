@@ -31,6 +31,9 @@ public class QuartzSchedulingSyncServiceTests
         _resyncSignal = Substitute.For<IScheduleResyncSignal>();
     }
 
+    [TearDown]
+    public async Task TearDown() => await _scheduler.DisposeAsync();
+
     private QuartzSchedulingSyncService CreateService() => new(
         Substitute.For<ILogger<QuartzSchedulingSyncService>>(),
         _schedulerFactory,
@@ -38,11 +41,13 @@ public class QuartzSchedulingSyncServiceTests
         _synchronizer,
         _resyncSignal);
 
-    [Test]
-    public async Task InitialSync_SchedulerShutDownMidSync_EndsWithoutFault()
+    [TestCase(SchedulerStatus.ShuttingDown)]
+    [TestCase(SchedulerStatus.Shutdown)]
+    public async Task InitialSync_SchedulerShutDownMidSync_EndsWithoutFault(SchedulerStatus status)
     {
         // The Quartz hosted service stopped first and shut the scheduler down under the sync.
-        _scheduler.IsShutdown.Returns(true);
+        // Quartz refuses calls from the moment the shutdown begins.
+        _scheduler.Status.Returns(status);
         _synchronizer.SyncAsync(_scheduler, Arg.Any<CancellationToken>())
             .ThrowsAsync(new SchedulerException("The Scheduler has been Shutdown."));
 
@@ -56,7 +61,7 @@ public class QuartzSchedulingSyncServiceTests
     public async Task InitialSync_SchedulerExceptionWhileRunning_StillFails()
     {
         // Control: a scheduler error while the scheduler is up is a real startup failure.
-        _scheduler.IsShutdown.Returns(false);
+        _scheduler.Status.Returns(SchedulerStatus.Running);
         _synchronizer.SyncAsync(_scheduler, Arg.Any<CancellationToken>())
             .ThrowsAsync(new SchedulerException("boom"));
 

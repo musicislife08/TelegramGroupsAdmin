@@ -46,14 +46,10 @@
     <PackageVersion Include="Telegram.Bot" Version="22.10.5.2" />
     <PackageVersion Include="WTelegramClient" Version="4.4.14" />
     <!-- Background Jobs -->
-    <PackageVersion Include="AppAny.Quartz.EntityFrameworkCore.Migrations.PostgreSQL" Version="0.6.3" />
-    <PackageVersion Include="HumanCron" Version="0.8.0" />
-    <PackageVersion Include="HumanCron.Quartz" Version="0.8.0" />
-    <PackageVersion Include="Quartz" Version="3.20.1" />
-    <PackageVersion Include="Quartz.AspNetCore" Version="3.20.1" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.20.1" />
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.20.1" />
-    <PackageVersion Include="Quartz.Serialization.SystemTextJson" Version="3.20.1" />
+    <PackageVersion Include="HumanCron" Version="0.10.0" />
+    <PackageVersion Include="HumanCron.Quartz" Version="0.10.0" />
+    <PackageVersion Include="Quartz" Version="4.11.0" />
+    <PackageVersion Include="Quartz.EntityFrameworkCore" Version="4.11.0" />
     <!-- Observability -->
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <!-- Version hold: no stable release of OpenTelemetry.Exporter.Prometheus.AspNetCore

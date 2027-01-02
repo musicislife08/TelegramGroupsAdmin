@@ -28,12 +28,12 @@ public class TempbanExpiryJob(
     // The job is scheduled in whole seconds, so it can fire slightly before the ban ends
     private static readonly TimeSpan DueTolerance = TimeSpan.FromSeconds(5);
 
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        var payload = await JobPayloadHelper.TryGetPayloadAsync<TempbanExpiryJobPayload>(context, logger);
+        var payload = await JobPayloadHelper.TryGetPayloadAsync<TempbanExpiryJobPayload>(context, logger, cancellationToken: cancellationToken);
         if (payload == null) return;
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

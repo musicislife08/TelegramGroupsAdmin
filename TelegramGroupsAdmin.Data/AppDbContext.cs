@@ -1,7 +1,6 @@
 using System.Text.Json;
-using AppAny.Quartz.EntityFrameworkCore.Migrations;
-using AppAny.Quartz.EntityFrameworkCore.Migrations.PostgreSQL;
 using Microsoft.EntityFrameworkCore;
+using Quartz;
 using TelegramGroupsAdmin.Data.Models;
 
 namespace TelegramGroupsAdmin.Data;
@@ -98,8 +97,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         base.OnModelCreating(modelBuilder);
 
-        // Add Quartz.NET schema (11 tables: qrtz_job_details, qrtz_triggers, etc.)
-        modelBuilder.AddQuartz(builder => builder.UsePostgreSql());
+        // Quartz.NET's own tables (qrtz_job_details, qrtz_triggers, etc.). The provider is named rather than
+        // read from the context, because the package has no model for the in-memory provider some tests use.
+        modelBuilder.AddQuartzTables("Npgsql.EntityFrameworkCore.PostgreSQL", tables =>
+        {
+            tables.Schema = "quartz";
+            tables.TablePrefix = "qrtz_";
+        });
 
         // Configure composite primary keys
         modelBuilder.Entity<MessageRecordDto>().HasKey(m => new { m.MessageId, m.ChatId });

@@ -145,7 +145,7 @@ public class TempbanRecoveryTests
 
         var payload = await RecoverExpiryPayloadAsync();
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => _job.Execute(ContextWith(payload)));
+        Assert.ThrowsAsync<InvalidOperationException>(() => _job.Execute(ContextWith(payload)).AsTask());
         await using var after = await OpenContextAsync();
         var row = await after.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == UserId);
         using (Assert.EnterMultipleScope())
@@ -188,7 +188,6 @@ public class TempbanRecoveryTests
     {
         var context = Substitute.For<IJobExecutionContext>();
         context.MergedJobDataMap.Returns(new JobDataMap { { JobDataKeys.PayloadJson, JsonSerializer.Serialize(payload) } });
-        context.CancellationToken.Returns(CancellationToken.None);
         return context;
     }
 }

@@ -67,9 +67,9 @@ public class ProfileRescanJob(
     private static bool IsAttempt(CandidateOutcome outcome) =>
         outcome is CandidateOutcome.Scanned or CandidateOutcome.NothingWritten or CandidateOutcome.Failed;
 
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        await ExecuteAsync(context.CancellationToken);
+        await ExecuteAsync(cancellationToken);
     }
 
     private async Task ExecuteAsync(CancellationToken cancellationToken)

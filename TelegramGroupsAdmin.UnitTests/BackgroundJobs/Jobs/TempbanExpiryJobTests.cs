@@ -43,7 +43,6 @@ public class TempbanExpiryJobTests
     {
         var context = Substitute.For<IJobExecutionContext>();
         context.MergedJobDataMap.Returns(new JobDataMap { { JobDataKeys.PayloadJson, JsonSerializer.Serialize(payload) } });
-        context.CancellationToken.Returns(CancellationToken.None);
         return context;
     }
 
@@ -103,7 +102,7 @@ public class TempbanExpiryJobTests
         _moderation.UnbanUserAsync(Arg.Any<UnbanIntent>(), Arg.Any<CancellationToken>())
             .Returns(new ModerationResult { Success = false, ErrorMessage = "1 chat failed" });
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => _job.Execute(DueContext()));
+        Assert.ThrowsAsync<InvalidOperationException>(() => _job.Execute(DueContext()).AsTask());
     }
 
     private void GivenBanEnding(DateTimeOffset? expiresAt)

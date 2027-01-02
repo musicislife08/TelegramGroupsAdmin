@@ -73,12 +73,7 @@ public class ProfileRescanJobTests
             ScanThrottle = scanThrottle
         };
 
-    private static IJobExecutionContext Context()
-    {
-        var context = Substitute.For<IJobExecutionContext>();
-        context.CancellationToken.Returns(CancellationToken.None);
-        return context;
-    }
+    private static IJobExecutionContext Context() => Substitute.For<IJobExecutionContext>();
 
     // Like the repository, returns at most the requested number of candidates; identities come back
     // for the requested ids, in order.
@@ -563,8 +558,6 @@ public class ProfileRescanJobTests
     {
         // Shutdown cancels the run mid-throttle: it ends with an Information line, not an Error.
         using var cts = new CancellationTokenSource();
-        var context = Substitute.For<IJobExecutionContext>();
-        context.CancellationToken.Returns(cts.Token);
         _job = NewJob(TimeSpan.FromMinutes(1));
         var seven = UserIdentity.ForTest(7, "Seven");
         Batch(seven);
@@ -576,7 +569,7 @@ public class ProfileRescanJobTests
                     ProfileScanOutcome.Clean, null, null);
             });
 
-        Assert.That(async () => await _job.Execute(context), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(async () => await _job.Execute(Context(), cts.Token), Throws.InstanceOf<OperationCanceledException>());
         Assert.Multiple(() =>
         {
             Assert.That(_logger.Entries.Count(e => e.Level == LogLevel.Information && e.Message == "Profile rescan cancelled"),

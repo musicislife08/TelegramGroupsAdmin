@@ -21,7 +21,7 @@ public class JobTriggerService(
         var jobKey = new JobKey(jobName);
 
         // Verify job exists
-        var jobExists = await scheduler.CheckExists(jobKey, cancellationToken);
+        var jobExists = await scheduler.Exists(jobKey, cancellationToken);
         if (!jobExists)
         {
             throw new InvalidOperationException($"Job '{jobName}' is not registered in Quartz scheduler");
@@ -47,7 +47,7 @@ public class JobTriggerService(
             .WithDescription($"Manual trigger for {jobName}")
             .Build();
 
-        await scheduler.ScheduleJob(trigger, cancellationToken);
+        await scheduler.ScheduleJob(trigger, cancellationToken: cancellationToken);
 
         logger.LogInformation(
             "Triggered job {JobName} immediately with trigger {TriggerId}",

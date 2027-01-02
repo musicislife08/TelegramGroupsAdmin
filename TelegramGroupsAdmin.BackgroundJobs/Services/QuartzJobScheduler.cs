@@ -35,7 +35,7 @@ public class QuartzJobScheduler : IJobScheduler
         if (!string.IsNullOrEmpty(deduplicationKey))
         {
             var existingKey = new JobKey(deduplicationKey, JobGroups.AdHoc);
-            if (await scheduler.CheckExists(existingKey, cancellationToken))
+            if (await scheduler.Exists(existingKey, cancellationToken))
             {
                 _logger.LogDebug("Job {JobKey} already scheduled, skipping duplicate", deduplicationKey);
                 return deduplicationKey;
@@ -49,7 +49,7 @@ public class QuartzJobScheduler : IJobScheduler
         var payloadJson = JsonSerializer.Serialize(payload);
 
         // Create job detail with payload in JobDataMap
-        var job = JobBuilder.Create(GetJobType(jobName))
+        var job = JobBuilder.Create().OfType(GetJobType(jobName))
             .WithIdentity(jobId, JobGroups.AdHoc)
             .UsingJobData(JobDataKeys.PayloadJson, payloadJson)
             .UsingJobData(JobDataKeys.PayloadType, typeof(TPayload).AssemblyQualifiedName!)
@@ -62,7 +62,7 @@ public class QuartzJobScheduler : IJobScheduler
             .Build();
 
         // Schedule the job
-        await scheduler.ScheduleJob(job, trigger, cancellationToken);
+        await scheduler.ScheduleJob(job, trigger, cancellationToken: cancellationToken);
 
         _logger.LogDebug("Scheduled ad-hoc job {JobName} with ID {JobId} (delay: {DelaySeconds}s)",
             jobName, jobId, delaySeconds);

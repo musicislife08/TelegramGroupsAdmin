@@ -1327,7 +1327,6 @@ public class BackupServiceTests
             };
             var context = Substitute.For<Quartz.IJobExecutionContext>();
             context.MergedJobDataMap.Returns(jobDataMap);
-            context.CancellationToken.Returns(CancellationToken.None);
 
             // Act - rotate
             await job.Execute(context);

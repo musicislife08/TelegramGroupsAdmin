@@ -41,7 +41,7 @@ public class ChatHealthCheckJob : IJob
     /// <summary>
     /// Execute chat health check (Quartz.NET entry point)
     /// </summary>
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         // Extract payload from merged job data map (covers both trigger and job-level data)
         // Scheduled triggers don't have payloads, manual triggers do
@@ -60,7 +60,7 @@ public class ChatHealthCheckJob : IJob
             payload = new ChatHealthCheckPayload { ChatId = null };
         }
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

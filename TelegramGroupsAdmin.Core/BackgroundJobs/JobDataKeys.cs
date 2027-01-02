@@ -14,14 +14,4 @@ public static class JobDataKeys
     /// Key for payload type's AssemblyQualifiedName (used for deserialization)
     /// </summary>
     public const string PayloadType = "PayloadType";
-
-    /// <summary>
-    /// Key for retry count (used by RetryJobListener to track retry attempts)
-    /// </summary>
-    public const string RetryCount = "RetryCount";
-
-    /// <summary>
-    /// Key for original exception message (stored by RetryJobListener for debugging)
-    /// </summary>
-    public const string LastException = "LastException";
 }
