@@ -7,10 +7,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Chats;
 /// <summary>
 /// Tests for the Chats page (/chats).
 /// Verifies chat management table display, search, and permission-based access.
-/// Uses SharedAuthenticatedTestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class ChatsTests : SharedAuthenticatedTestBase
+public class ChatsTests : AuthenticatedTestBase
 {
     private ChatsPage _chatsPage = null!;
 
@@ -56,7 +55,7 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Test Chat")
             .BuildAsync();
 
@@ -75,12 +74,12 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Alpha Chat")
             .AsGroup()
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Beta Chat")
             .AsSupergroup()
             .BuildAsync();
@@ -102,12 +101,12 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("My Group")
             .AsGroup()
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("My Supergroup")
             .AsSupergroup()
             .BuildAsync();
@@ -127,15 +126,15 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Development Team")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Marketing Team")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Development Support")
             .BuildAsync();
 
@@ -161,11 +160,11 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Engineering")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Sales")
             .BuildAsync();
 
@@ -227,11 +226,11 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange - GlobalAdmin should see all chats (no chat_admins link needed)
         await LoginAsGlobalAdminAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Chat One")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Chat Two")
             .BuildAsync();
 
@@ -249,15 +248,15 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange - Owner should see all chats
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("First Chat")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Second Chat")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Third Chat")
             .BuildAsync();
 
@@ -275,7 +274,7 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Health Test Chat")
             .BuildAsync();
 
@@ -293,7 +292,7 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange - chat without custom spam config should show "Global"
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Global Config Chat")
             .BuildAsync();
 
@@ -313,7 +312,7 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Configurable Chat")
             .BuildAsync();
 
@@ -334,7 +333,7 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Dialog Test Chat")
             .BuildAsync();
 
@@ -358,11 +357,11 @@ public class ChatsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("ID Search Chat")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Other Chat")
             .BuildAsync();
 

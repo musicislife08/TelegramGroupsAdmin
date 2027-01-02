@@ -4,7 +4,7 @@ This document covers the architecture and patterns used for end-to-end testing w
 
 ## Overview
 
-E2E tests use **Playwright** for browser automation and **Testcontainers** for database isolation. Each test gets its own PostgreSQL database on a shared container.
+E2E tests use **Playwright** for browser automation and **Testcontainers** for database isolation. Each test gets its own PostgreSQL database, cloned from a template on a shared container, and its own app instance.
 
 ## .NET 10 WebApplicationFactory + Kestrel
 
@@ -93,6 +93,7 @@ TelegramGroupsAdmin.E2ETests/
 
 Starts once per test run:
 - PostgreSQL container via Testcontainers
+- The `empty_template` and `golden_template` databases that tests are cloned from
 - Playwright browser installation
 
 ```csharp
@@ -121,14 +122,15 @@ public class E2EFixture
 ### TestWebApplicationFactory
 
 Per-test factory that:
-- Creates isolated database for each test
+- Runs the app on the database the test base class cloned
 - Configures Kestrel via `UseKestrel(0)`
 - Replaces external services with stubs (email, Telegram bot)
-- Cleans up database on dispose
+- Stops within 2 seconds, so a half-open Blazor circuit can't hold up teardown
 
 ### E2ETestBase
 
 Base class providing:
+- A database cloned from the empty template (`GoldenE2ETestBase` uses the golden one)
 - Browser context setup/teardown
 - Screenshot capture on test failure
 - Navigation helpers
@@ -136,19 +138,17 @@ Base class providing:
 
 ## Database Isolation
 
-Each test gets a unique database:
+The fixture builds two template databases once per run, the same way the integration tests do.
+`E2ETestBase` then clones one for each test before its app starts, and drops the clone after the
+app has stopped:
 
-```csharp
-// In TestWebApplicationFactory
-private readonly string _databaseName = $"e2e_test_{Guid.NewGuid():N}";
+| Base class | Template | Contents |
+|---|---|---|
+| `E2ETestBase`, `AuthenticatedTestBase` | `empty_template` | migrated schema, no rows |
+| `GoldenE2ETestBase` | `golden_template` | migrated schema plus the canonical dataset |
 
-// Created before test runs
-using var cmd = connection.CreateCommand();
-cmd.CommandText = $"CREATE DATABASE \"{_databaseName}\"";
-
-// Dropped after test completes
-cmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\"";
-```
+The app still adds its own startup rows (default job settings, ban celebration captions, web push
+keys) to an empty clone. Tests never share an app or a database, so nothing is reset between them.
 
 ## Running Tests
 

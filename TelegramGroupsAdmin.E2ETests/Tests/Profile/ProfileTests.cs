@@ -8,10 +8,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Profile;
 /// <summary>
 /// Tests for the Profile page (/profile).
 /// Verifies account info display, password change, TOTP status, and Telegram account linking.
-/// Uses SharedAuthenticatedTestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class ProfileTests : SharedAuthenticatedTestBase
+public class ProfileTests : AuthenticatedTestBase
 {
     private ProfilePage _profilePage = null!;
 
@@ -162,7 +161,7 @@ public class ProfileTests : SharedAuthenticatedTestBase
     {
         // Arrange - create user with TOTP enabled and login via cookie injection
         // Cookie-based login bypasses TOTP verification entirely
-        var totpUser = await new TestUserBuilder(SharedFactory.Services)
+        var totpUser = await new TestUserBuilder(Factory.Services)
             .AsOwner()
             .WithEmailVerified()
             .WithTotp(enabled: true)
@@ -256,7 +255,7 @@ public class ProfileTests : SharedAuthenticatedTestBase
         var owner = await LoginAsOwnerAsync();
 
         // Create a linked Telegram account
-        await new TestTelegramUserMappingBuilder(SharedFactory.Services)
+        await new TestTelegramUserMappingBuilder(Factory.Services)
             .WithTelegramId(123456789)
             .WithTelegramUsername("testlinkeduser")
             .LinkedToWebUser(owner.Id)
@@ -281,7 +280,7 @@ public class ProfileTests : SharedAuthenticatedTestBase
         // Arrange - login as Owner and create linked Telegram account
         var owner = await LoginAsOwnerAsync();
 
-        await new TestTelegramUserMappingBuilder(SharedFactory.Services)
+        await new TestTelegramUserMappingBuilder(Factory.Services)
             .WithTelegramId(987654321)
             .WithTelegramUsername("unlinkme")
             .LinkedToWebUser(owner.Id)

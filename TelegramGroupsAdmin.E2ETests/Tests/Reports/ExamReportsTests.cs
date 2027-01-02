@@ -10,10 +10,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Reports;
 /// <summary>
 /// E2E tests for the Exam Review functionality in the Reports Queue page.
 /// Tests exam failure display, filtering, MC/Open-ended content, and review actions.
-/// Uses SharedAuthenticatedTestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class ExamReportsTests : SharedAuthenticatedTestBase
+public class ExamReportsTests : AuthenticatedTestBase
 {
     private ReportsPage _reportsPage = null!;
 
@@ -31,19 +30,19 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Exam Test Chat")
             .BuildAsync();
 
         // Create telegram user first (foreign key requirement)
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600001)
             .WithUsername("examuser")
             .WithName("Exam", "Taker")
             .BuildAsync();
 
         // Create exam failure
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600001, "examuser", "Exam", "Taker")
             .InChat(chat)
             .WithScore(50, 80) // 50% score, 80% threshold (failed)
@@ -66,17 +65,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Exam Title Test Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600002)
             .WithUsername("titletest")
             .WithName("Title", "Test")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600002, "titletest", "Title", "Test")
             .InChat(chat)
             .AsFailing()
@@ -96,17 +95,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("User Info Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600003)
             .WithUsername("johnsmith")
             .WithName("John", "Smith")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600003, "johnsmith", "John", "Smith")
             .InChat(chat)
             .AsFailing()
@@ -134,31 +133,31 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Filter Test Chat")
             .BuildAsync();
 
         // Create moderation report
-        var message = await new TestMessageBuilder(SharedFactory.Services)
+        var message = await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(600010, "reporter", "Report", "User")
             .WithText("Some message")
             .BuildAsync();
 
-        await new TestReportBuilder(SharedFactory.Services)
+        await new TestReportBuilder(Factory.Services)
             .ForMessage(message)
             .InChat(chat)
             .ReportedBy(600011, "admin")
             .BuildAsync();
 
         // Create exam failure
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600012)
             .WithUsername("examfail")
             .WithName("Exam", "Fail")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600012, "examfail", "Exam", "Fail")
             .InChat(chat)
             .AsFailing()
@@ -186,31 +185,31 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("All Types Chat")
             .BuildAsync();
 
         // Create moderation report
-        var message = await new TestMessageBuilder(SharedFactory.Services)
+        var message = await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(600020, "moduser", "Mod", "User")
             .WithText("Some message")
             .BuildAsync();
 
-        await new TestReportBuilder(SharedFactory.Services)
+        await new TestReportBuilder(Factory.Services)
             .ForMessage(message)
             .InChat(chat)
             .ReportedBy(600021, "reporter")
             .BuildAsync();
 
         // Create exam failure
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600022)
             .WithUsername("alltypesexam")
             .WithName("AllTypes", "Exam")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600022, "alltypesexam", "AllTypes", "Exam")
             .InChat(chat)
             .AsFailing()
@@ -232,31 +231,31 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange - Create all three report types in the same chat
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Unified Queue Test Chat")
             .BuildAsync();
 
         // 1. Create moderation report (spam/content report)
-        var message = await new TestMessageBuilder(SharedFactory.Services)
+        var message = await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(700001, "spammer", "Spam", "User")
             .WithText("Buy cheap stuff at scam.com!")
             .BuildAsync();
 
-        await new TestReportBuilder(SharedFactory.Services)
+        await new TestReportBuilder(Factory.Services)
             .ForMessage(message)
             .InChat(chat)
             .ReportedBy(700002, "reporter")
             .BuildAsync();
 
         // 2. Create impersonation alert
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(700003)
             .WithUsername("fakeadmin")
             .WithName("Fake", "Admin")
             .BuildAsync();
 
-        await new TestImpersonationAlertBuilder(SharedFactory.Services)
+        await new TestImpersonationAlertBuilder(Factory.Services)
             .WithSuspectedUser(700003, "fakeadmin", "Fake", "Admin")
             .WithTargetUser(700004, "realadmin", "Real", "Admin")
             .InChat(chat)
@@ -264,13 +263,13 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
             .BuildAsync();
 
         // 3. Create exam failure
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(700005)
             .WithUsername("examfailuser")
             .WithName("Exam", "Fail")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(700005, "examfailuser", "Exam", "Fail")
             .InChat(chat)
             .AsFailing()
@@ -309,23 +308,23 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("MC Section Chat")
             .BuildAsync();
 
         // Create welcome config with MC questions (required for ExamReviewCard to display MC section)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithMcQuestionsOnly()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600030)
             .WithUsername("mcuser")
             .WithName("MC", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600030, "mcuser", "MC", "User")
             .InChat(chat)
             .WithMcAnswers(
@@ -352,23 +351,23 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Failed Score Chat")
             .BuildAsync();
 
         // Create welcome config with MC questions (required for ExamReviewCard to display MC section)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithMcQuestionsOnly()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600031)
             .WithUsername("faileduser")
             .WithName("Failed", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600031, "faileduser", "Failed", "User")
             .InChat(chat)
             .WithScore(40, 80) // 40% score, 80% threshold (failed)
@@ -392,23 +391,23 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Open Ended Chat")
             .BuildAsync();
 
         // Create welcome config with open-ended question (required for ExamReviewCard to display Open-Ended section)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithOpenEndedOnly()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600040)
             .WithUsername("openendeduser")
             .WithName("OpenEnded", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600040, "openendeduser", "OpenEnded", "User")
             .InChat(chat)
             .WithOpenEndedAnswer("I want to join because I love technology and want to learn more.")
@@ -429,23 +428,23 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("AI Eval Chat")
             .BuildAsync();
 
         // Create welcome config with open-ended question (required for ExamReviewCard to display AI evaluation)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithOpenEndedOnly()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600041)
             .WithUsername("aievaluser")
             .WithName("AIEval", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600041, "aievaluser", "AIEval", "User")
             .InChat(chat)
             .WithOpenEndedAnswer(
@@ -472,17 +471,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Action Buttons Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600050)
             .WithUsername("actionuser")
             .WithName("Action", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600050, "actionuser", "Action", "User")
             .InChat(chat)
             .AsFailing()
@@ -505,23 +504,23 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Approve Chat")
             .BuildAsync();
 
         // Create welcome config (required for ExamReviewCard to fully render)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithFullExam()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600051)
             .WithUsername("approveuser")
             .WithName("Approve", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600051, "approveuser", "Approve", "User")
             .InChat(chat)
             .AsFailing()
@@ -548,17 +547,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Deny Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600052)
             .WithUsername("denyuser")
             .WithName("Deny", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600052, "denyuser", "Deny", "User")
             .InChat(chat)
             .AsFailing()
@@ -585,17 +584,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Deny Ban Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600053)
             .WithUsername("denybanuser")
             .WithName("DenyBan", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600053, "denybanuser", "DenyBan", "User")
             .InChat(chat)
             .AsFailing()
@@ -626,24 +625,24 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Reviewed Chat")
             .BuildAsync();
 
         // Create welcome config (required for ExamReviewCard to fully render)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithFullExam()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600060)
             .WithUsername("revieweduser")
             .WithName("Reviewed", "User")
             .BuildAsync();
 
         // Create already-reviewed exam failure
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600060, "revieweduser", "Reviewed", "User")
             .InChat(chat)
             .AsFailing()
@@ -671,24 +670,24 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Action Taken Chat")
             .BuildAsync();
 
         // Create welcome config (required for ExamReviewCard to fully render)
-        await new TestWelcomeConfigBuilder(SharedFactory.Services)
+        await new TestWelcomeConfigBuilder(Factory.Services)
             .ForChat(chat)
             .WithFullExam()
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600061)
             .WithUsername("actiontakenuser")
             .WithName("ActionTaken", "User")
             .BuildAsync();
 
         // Create approved exam failure
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600061, "actiontakenuser", "ActionTaken", "User")
             .InChat(chat)
             .AsFailing()
@@ -716,17 +715,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Passed Exam Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600080)
             .WithUsername("passeduser")
             .WithName("Passed", "User")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600080, "passeduser", "Passed", "User")
             .InChat(chat)
             .AsPassed()
@@ -773,17 +772,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsGlobalAdminAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("GlobalAdmin Exam Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600070)
             .WithUsername("globaladminexam")
             .WithName("GlobalAdmin", "Exam")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600070, "globaladminexam", "GlobalAdmin", "Exam")
             .InChat(chat)
             .AsFailing()
@@ -803,17 +802,17 @@ public class ExamReportsTests : SharedAuthenticatedTestBase
         // Arrange - Admin can see exam reviews from their chats
         await LoginAsAdminAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Admin Exam Chat")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(600071)
             .WithUsername("adminexam")
             .WithName("Admin", "Exam")
             .BuildAsync();
 
-        await new TestExamResultBuilder(SharedFactory.Services)
+        await new TestExamResultBuilder(Factory.Services)
             .WithUser(600071, "adminexam", "Admin", "Exam")
             .InChat(chat)
             .AsFailing()

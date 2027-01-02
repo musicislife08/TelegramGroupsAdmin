@@ -8,10 +8,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Authentication;
 /// <summary>
 /// Tests for login functionality.
 /// These tests validate the TestUserBuilder infrastructure and login flows.
-/// Uses SharedE2ETestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class LoginTests : SharedE2ETestBase
+public class LoginTests : E2ETestBase
 {
     private LoginPage _loginPage = null!;
 
@@ -25,7 +24,7 @@ public class LoginTests : SharedE2ETestBase
     public async Task Login_WithValidCredentials_RedirectsToHome()
     {
         // Arrange - create a verified user who can login
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("login"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -47,7 +46,7 @@ public class LoginTests : SharedE2ETestBase
     public async Task Login_WithInvalidPassword_ShowsError()
     {
         // Arrange - create a verified user
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("invalid"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -66,7 +65,7 @@ public class LoginTests : SharedE2ETestBase
     public async Task Login_WithUnverifiedEmail_ShowsVerificationError()
     {
         // Arrange - create user WITHOUT email verification
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("unverified"))
             .WithStandardPassword()
             .WithEmailVerified(false) // Email not verified
@@ -85,7 +84,7 @@ public class LoginTests : SharedE2ETestBase
     public async Task Login_WithLockedAccount_ShowsLockedMessage()
     {
         // Arrange - create a locked user
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("locked"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -105,7 +104,7 @@ public class LoginTests : SharedE2ETestBase
     public async Task Login_WithDisabledAccount_ShowsDisabledMessage()
     {
         // Arrange - create a disabled user
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("disabled"))
             .WithStandardPassword()
             .WithEmailVerified()

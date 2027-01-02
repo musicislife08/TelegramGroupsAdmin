@@ -46,11 +46,9 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     private static readonly TimeSpan HostShutdownTimeout = TimeSpan.FromSeconds(2);
 
     private readonly string _databaseName;
-    private readonly bool _databaseAlreadyExists;
     private readonly string? _sharedKeysDirectory;
     private readonly TestEmailService _testEmailService;
     private string? _tempDataPath;
-    private bool _databaseCreated;
     private int _kestrelPort;
 
     // NSubstitute mocks for external services
@@ -73,20 +71,14 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     // Exam evaluation mock (for controlling AI responses in exam flow tests)
     private readonly IExamEvaluationService _mockExamEvaluationService;
 
-    /// <param name="databaseName">Database to run against; a unique name when null.</param>
-    /// <param name="databaseAlreadyExists">
-    /// When true the database was cloned by the caller (e.g. from a golden template) and
-    /// <see cref="EnsureDatabaseCreated"/> skips CREATE DATABASE.
-    /// </param>
+    /// <param name="databaseName">Existing, migrated database to run against. The caller drops it after disposing this.</param>
     /// <param name="sharedKeysDirectory">
     /// Data-protection key ring whose key XML files are copied into this instance's key path
     /// before the host builds, so data encrypted under that ring decrypts in the app under test.
     /// </param>
-    public TestWebApplicationFactory(
-        string? databaseName = null, bool databaseAlreadyExists = false, string? sharedKeysDirectory = null)
+    public TestWebApplicationFactory(string databaseName, string? sharedKeysDirectory = null)
     {
-        _databaseName = databaseName ?? E2EFixture.GetUniqueDatabaseName();
-        _databaseAlreadyExists = databaseAlreadyExists;
+        _databaseName = databaseName;
         _sharedKeysDirectory = sharedKeysDirectory;
         _testEmailService = new TestEmailService();
 
@@ -326,8 +318,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // Create the test database before app starts
-        EnsureDatabaseCreated();
+        CreateDataDirectory();
 
         // Skip ML training (saves 3-5s per factory startup)
         // E2E tests don't need the ML classifier - add WithMlTraining() builder if needed later
@@ -428,10 +419,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         });
     }
 
-    private void EnsureDatabaseCreated()
+    private void CreateDataDirectory()
     {
-        if (_databaseCreated) return;
-
         // Create a temp directory for data protection keys and other files
         _tempDataPath = Path.Combine(Path.GetTempPath(), "e2e_tests", _databaseName);
         Directory.CreateDirectory(_tempDataPath);
@@ -443,37 +432,6 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             foreach (var key in Directory.EnumerateFiles(_sharedKeysDirectory, "*.xml"))
             {
                 File.Copy(key, Path.Combine(keysDir.FullName, Path.GetFileName(key)), overwrite: true);
-            }
-        }
-
-        if (_databaseAlreadyExists)
-        {
-            _databaseCreated = true;
-            return;
-        }
-
-        // Create the test database on the shared PostgreSQL container
-        // Retry with exponential backoff for transient container startup delays
-        // (Testcontainers reports "healthy" before connection pool is fully ready)
-        const int maxRetries = 3;
-        for (var attempt = 0; attempt < maxRetries; attempt++)
-        {
-            try
-            {
-                using var connection = new NpgsqlConnection(E2EFixture.BaseConnectionString);
-                connection.Open();
-
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = $"CREATE DATABASE \"{_databaseName}\"";
-                cmd.ExecuteNonQuery();
-
-                _databaseCreated = true;
-                return;
-            }
-            catch (NpgsqlException) when (attempt < maxRetries - 1)
-            {
-                // Exponential backoff: 1s, 2s, 4s
-                Thread.Sleep(TimeSpan.FromSeconds(Math.Pow(2, attempt)));
             }
         }
     }
@@ -491,32 +449,6 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     {
         if (disposing)
         {
-            // Drop the test database when done
-            try
-            {
-                using var connection = new NpgsqlConnection(E2EFixture.BaseConnectionString);
-                connection.Open();
-
-                // Terminate existing connections
-                using var terminateCmd = connection.CreateCommand();
-                terminateCmd.CommandText = @"
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = $1 AND pid <> pg_backend_pid()";
-                terminateCmd.Parameters.Add(new NpgsqlParameter { Value = _databaseName });
-                terminateCmd.ExecuteNonQuery();
-
-                // Drop the database
-                using var dropCmd = connection.CreateCommand();
-                dropCmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\"";
-                dropCmd.ExecuteNonQuery();
-            }
-            catch (Exception ex)
-            {
-                // Log but don't fail - cleanup is best-effort
-                Console.WriteLine($"Warning: Database cleanup failed for {_databaseName}: {ex.Message}");
-            }
-
             // Clean up temp directory
             try
             {

@@ -10,10 +10,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Audit;
 /// Tests for the Audit Log page (/audit).
 /// Verifies Web Admin Log and Telegram Moderation Log tabs, filtering, and permission-based access.
 /// Note: This page requires GlobalAdmin or Owner role - Admin cannot access.
-/// Uses SharedAuthenticatedTestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class AuditLogTests : SharedAuthenticatedTestBase
+public class AuditLogTests : AuthenticatedTestBase
 {
     private AuditLogPage _auditLogPage = null!;
 
@@ -72,11 +71,11 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         var owner = await LoginAsOwnerAsync();
 
         // Create some audit log entries
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .AsLoginEvent(owner.Id, owner.Email)
             .BuildAsync();
 
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .WithEventType(AuditEventType.UserRegistered)
             .WithWebUserActor(owner.Id, owner.Email)
             .BuildAsync();
@@ -107,11 +106,11 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         var owner = await LoginAsOwnerAsync();
 
         // Create exactly one of each event type for deterministic filtering
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .AsLoginEvent(owner.Id, owner.Email)
             .BuildAsync();
 
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .WithEventType(AuditEventType.UserRegistered)
             .WithWebUserActor(owner.Id, owner.Email)
             .BuildAsync();
@@ -153,11 +152,11 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         var globalAdmin = await CreateUserAsync(PermissionLevel.GlobalAdmin);
 
         // Create exactly one event per actor for deterministic filtering
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .AsLoginEvent(owner.Id, owner.Email)
             .BuildAsync();
 
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .AsLoginEvent(globalAdmin.Id, globalAdmin.Email)
             .BuildAsync();
 
@@ -212,14 +211,14 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         await LoginAsOwnerAsync();
 
         // Create a Telegram user for the moderation action
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(111111)
             .WithUsername("spammer")
             .WithName("Spam", "User")
             .BuildAsync();
 
         // Create moderation action entries
-        await new TestUserActionBuilder(SharedFactory.Services)
+        await new TestUserActionBuilder(Factory.Services)
             .AsBan(111111, "Spam detected by bot protection")
             .BuildAsync();
 
@@ -255,24 +254,24 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         await LoginAsOwnerAsync();
 
         // Create Telegram users
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(222222)
             .WithUsername("banneduser")
             .WithName("Banned", "User")
             .BuildAsync();
 
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(333333)
             .WithUsername("warneduser")
             .WithName("Warned", "User")
             .BuildAsync();
 
         // Create diverse moderation actions
-        await new TestUserActionBuilder(SharedFactory.Services)
+        await new TestUserActionBuilder(Factory.Services)
             .AsBan(222222, "Spam detected")
             .BuildAsync();
 
-        await new TestUserActionBuilder(SharedFactory.Services)
+        await new TestUserActionBuilder(Factory.Services)
             .AsWarn(333333, "First warning")
             .BuildAsync();
 
@@ -324,7 +323,7 @@ public class AuditLogTests : SharedAuthenticatedTestBase
         var owner = await LoginAsOwnerAsync();
 
         var detailsText = "Permission changed from Admin to GlobalAdmin";
-        await new TestAuditLogBuilder(SharedFactory.Services)
+        await new TestAuditLogBuilder(Factory.Services)
             .WithEventType(AuditEventType.UserPermissionChanged)
             .WithWebUserActor(owner.Id, owner.Email)
             .WithWebUserTarget(owner.Id, owner.Email)

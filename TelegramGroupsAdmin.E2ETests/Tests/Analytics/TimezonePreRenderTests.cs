@@ -18,7 +18,7 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Analytics;
 /// during cold page loads.
 /// </summary>
 [TestFixture]
-public class TimezonePreRenderTests : SharedAuthenticatedTestBase
+public class TimezonePreRenderTests : AuthenticatedTestBase
 {
     [Test]
     public async Task ColdPageLoad_NoJSExceptionInConsole()

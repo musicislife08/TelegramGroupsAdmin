@@ -8,10 +8,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Messages;
 /// <summary>
 /// Tests for the Messages page (/messages).
 /// Verifies chat list display, message viewing, and permission-based access.
-/// Uses SharedAuthenticatedTestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class MessagesTests : SharedAuthenticatedTestBase
+public class MessagesTests : AuthenticatedTestBase
 {
     private MessagesPage _messagesPage = null!;
 
@@ -88,12 +87,12 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange - create test chats
         await LoginAsOwnerAsync();
 
-        var chat1 = await new TestChatBuilder(SharedFactory.Services)
+        var chat1 = await new TestChatBuilder(Factory.Services)
             .WithTitle("Alpha Chat")
             .AsGroup()
             .BuildAsync();
 
-        var chat2 = await new TestChatBuilder(SharedFactory.Services)
+        var chat2 = await new TestChatBuilder(Factory.Services)
             .WithTitle("Beta Chat")
             .AsSupergroup()
             .BuildAsync();
@@ -114,15 +113,15 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Alpha Group")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Beta Channel")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Alpha Team")
             .BuildAsync();
 
@@ -148,11 +147,11 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Developers Group")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Marketing Team")
             .BuildAsync();
 
@@ -176,7 +175,7 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Test Group")
             .BuildAsync();
 
@@ -201,7 +200,7 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Empty Chat")
             .BuildAsync();
 
@@ -223,26 +222,26 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Active Chat")
             .BuildAsync();
 
         // Create test messages
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(111, "alice", "Alice")
             .WithText("Hello everyone!")
             .At(DateTimeOffset.UtcNow.AddMinutes(-5))
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(222, "bob", "Bob")
             .WithText("Hi Alice!")
             .At(DateTimeOffset.UtcNow.AddMinutes(-3))
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(111, "alice", "Alice")
             .WithText("How is everyone today?")
@@ -302,11 +301,11 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange - GlobalAdmin should see all chats (no chat_admins link needed)
         await LoginAsGlobalAdminAsync();
 
-        var chat1 = await new TestChatBuilder(SharedFactory.Services)
+        var chat1 = await new TestChatBuilder(Factory.Services)
             .WithTitle("Public Chat")
             .BuildAsync();
 
-        var chat2 = await new TestChatBuilder(SharedFactory.Services)
+        var chat2 = await new TestChatBuilder(Factory.Services)
             .WithTitle("Private Chat")
             .BuildAsync();
 
@@ -324,15 +323,15 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange - Owner should see all chats
         await LoginAsOwnerAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Chat 1")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Chat 2")
             .BuildAsync();
 
-        await new TestChatBuilder(SharedFactory.Services)
+        await new TestChatBuilder(Factory.Services)
             .WithTitle("Chat 3")
             .BuildAsync();
 
@@ -350,7 +349,7 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Target Chat")
             .BuildAsync();
 
@@ -371,11 +370,11 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange - create chat with message
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Test Chat")
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(123456789, "testuser", "TestUser")
             .WithText("Hello world!")
@@ -401,18 +400,18 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange - create chat with message from specific user
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Dialog User Test")
             .BuildAsync();
 
         // Create the telegram_users record (required for UserDetailDialog lookup)
-        await new TestTelegramUserBuilder(SharedFactory.Services)
+        await new TestTelegramUserBuilder(Factory.Services)
             .WithUserId(987654321)
             .WithUsername("specificuser")
             .WithName("SpecificUser", "Smith")
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(987654321, "specificuser", "SpecificUser", "Smith")
             .WithText("Test message from specific user")
@@ -438,11 +437,11 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Escape Test Chat")
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(111, "escapeuser", "EscapeUser")
             .WithText("Test escape close")
@@ -472,11 +471,11 @@ public class MessagesTests : SharedAuthenticatedTestBase
         // Arrange
         await LoginAsOwnerAsync();
 
-        var chat = await new TestChatBuilder(SharedFactory.Services)
+        var chat = await new TestChatBuilder(Factory.Services)
             .WithTitle("Close Button Test")
             .BuildAsync();
 
-        await new TestMessageBuilder(SharedFactory.Services)
+        await new TestMessageBuilder(Factory.Services)
             .InChat(chat)
             .FromUser(222, "closeuser", "CloseUser")
             .WithText("Test close button")
