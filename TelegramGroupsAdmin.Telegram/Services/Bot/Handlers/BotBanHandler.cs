@@ -113,7 +113,7 @@ public class BotBanHandler : IBotBanHandler
             var apiClient = await _botClientFactory.GetApiClientAsync();
             await apiClient.BanChatMemberAsync(chat.Id, user.Id, ct: cancellationToken);
 
-            // A temp ban's record is left alone, even once ended: the expiry job or startup recovery
+            // A temp ban's record is left alone, even once ended: the expiry job or temp ban recovery
             // ends it, and rewriting it here could make it permanent or undo a newer permanent ban
             if (await _userRepository.GetTempBanExpiryAsync(user.Id, cancellationToken) == null)
             {
@@ -160,7 +160,7 @@ public class BotBanHandler : IBotBanHandler
             var healthyChats = _chatService.GetHealthyChatIdentities();
 
             // Update source of truth: is_banned column with expiry. Stored before anyone is banned, so a
-            // shutdown or crash at any later point leaves a record that startup recovery can find.
+            // shutdown or crash at any later point leaves a record that temp ban recovery can find.
             await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, CancellationToken.None);
 
             var successCount = 0;
@@ -216,7 +216,7 @@ public class BotBanHandler : IBotBanHandler
             {
                 _logger.LogError(ex,
                     "Temp ban of {User} stands and its end date {ExpiresAt} is stored, but queueing the expiry " +
-                    "failed; it is queued at the next bot start",
+                    "failed; it is queued after the next full chat health check, or at the next bot start",
                     user.ToLogDebug(), expiresAt);
             }
 

@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
@@ -8,6 +8,7 @@ using TelegramGroupsAdmin.Telegram.Models;
 using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.Moderation;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.Telegram.Services.Moderation;
 
@@ -24,6 +25,7 @@ public class TempbanRecoveryServiceTests
     private ITelegramUserRepository _users = null!;
     private IUserIdentityService _identities = null!;
     private IJobScheduler _scheduler = null!;
+    private CapturingLogger<TempbanRecoveryService> _logger = null!;
     private TempbanRecoveryService _service = null!;
 
     [SetUp]
@@ -34,8 +36,9 @@ public class TempbanRecoveryServiceTests
         _identities.ResolveManyAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<IReadOnlyCollection<long>>().Select(id => UserIdentity.ForTest(id)).ToList());
         _scheduler = Substitute.For<IJobScheduler>();
+        _logger = new CapturingLogger<TempbanRecoveryService>();
         _service = new TempbanRecoveryService(
-            _users, _identities, _scheduler, new FixedTimeProvider(Now), NullLogger<TempbanRecoveryService>.Instance);
+            _users, _identities, _scheduler, new FixedTimeProvider(Now), _logger);
     }
 
     private void GivenTempBans(params TempBan[] bans) =>
@@ -90,5 +93,26 @@ public class TempbanRecoveryServiceTests
         await _service.RecoverAsync();
 
         await AssertQueued(other, delaySeconds: 0);
+    }
+
+    [TestCase(-1, LogLevel.Information)]
+    [TestCase(1, LogLevel.Debug)]
+    public async Task RecoverAsync_LogsTheSummaryAsInformationOnlyWhenABanIsOverdue(int endsInHours, LogLevel expected)
+    {
+        GivenTempBans(new TempBan(7, Now.AddHours(endsInHours)));
+
+        await _service.RecoverAsync();
+
+        Assert.That(_logger.Entries.Single().Level, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task RecoverAsync_NoTempBans_LogsTheSummaryAtDebug()
+    {
+        GivenTempBans();
+
+        await _service.RecoverAsync();
+
+        Assert.That(_logger.Entries.Single().Level, Is.EqualTo(LogLevel.Debug));
     }
 }

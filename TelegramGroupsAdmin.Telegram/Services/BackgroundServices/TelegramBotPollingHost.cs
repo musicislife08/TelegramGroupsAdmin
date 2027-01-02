@@ -239,7 +239,7 @@ public class TelegramBotPollingHost(
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
-            // The bot must still start; the next start tries again
+            // The bot must still start; recovery runs again after the next full chat health check
             logger.LogError(ex, "Failed to recover temp ban expiries");
         }
     }

@@ -143,9 +143,10 @@ the 4.x upgrade scripts, not for the AppAny move.
   definitely said the bot cannot act does not count.
 - The job clears the ban only if it is still the one it read, in one conditional database update. A
   ban issued while the job calls Telegram is kept, and the job ends without an error.
-- At startup, once the bot is connected, TGA looks at every user who is banned with an end date.
-  Overdue bans are lifted through the same job. Bans still running get their expiry queued again if
-  it is missing. Nothing runs when the bot is disabled.
+- At bot start, and after each full chat health check (every 30 minutes by default), TGA looks at
+  every user who is banned with an end date. Overdue bans are lifted through the same job. Bans
+  still running get their expiry queued again if it is missing. A failed recovery does not fail the
+  health check. Nothing runs when the bot is disabled.
 - **The first deploy therefore unbans everyone whose temp ban has ended.** They are found from
   `is_banned` with a past `ban_expires_at`. Each unban is audited like any other expiry.
 
@@ -154,7 +155,7 @@ the 4.x upgrade scripts, not for the AppAny move.
 Default waits when retries are on: 3 retries after 10, 20 and 40 seconds, as the old listener
 intended. Temp ban expiry instead gets 5 retries after 1, 2, 4, 8 and 16 minutes **(builder's
 call)**, because a network outage of a few minutes would outlast the short waits. If all five
-fail, the next startup picks it up.
+fail, the recovery at bot start or after the next full chat health check queues it again.
 
 On-demand jobs, hardcoded with `[RetryPolicy]` on the job class:
 
@@ -228,9 +229,10 @@ is missing, so a later canonical edit fails loudly.
 | A job that always throws runs 4 times, then stops; one with retries off runs once | In-memory scheduler, no database |
 | Every job's retry default is listed, so adding a job forces a decision | Unit test |
 | Queued on-demand jobs survive the cleanup; one whose class is gone is removed | In-memory scheduler, extending `QuartzScheduleSynchronizerOrphanCleanupTests` |
-| Startup lifts an overdue temp ban | Golden clone, user 9995544961449 @curveabdominal (`ExpiredBanUserId`), Telegram client mocked |
+| Recovery lifts an overdue temp ban | Golden clone, user 9995544961449 @curveabdominal (`ExpiredBanUserId`), Telegram client mocked |
 | A failed unban keeps the ban and its end date, and the job throws | Same user, with the mocked client failing in one chat |
 | A ban issued while the expiry calls Telegram is kept | Same user. The new ban is what is tested, issued from the mocked client |
+| Recovery runs after a full chat health check, but not after a single-chat one or when the bot is disabled, and its failure does not fail the check | Unit test |
 | Expiry does nothing for a permanent ban, or a temp ban not yet due | Unit test. A running temp ban cannot be a fixed canonical row, because its end date would pass |
 | Run Now: each of the four fixed jobs uses the payload it was sent | Unit test |
 | Configure dialog shows, validates and saves the retry fields | Component test |

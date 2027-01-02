@@ -300,7 +300,7 @@ public class BanHandlerTests
         Assert.That(result.Success, Is.True);
         Received.InOrder(() =>
         {
-            // The end date is stored before anyone is banned, so startup recovery can always find it
+            // The end date is stored before anyone is banned, so temp ban recovery can always find it
             _mockUserRepository.SetBanStatusAsync(userId, true, result.ExpiresAt, Arg.Any<CancellationToken>());
             _mockApiClient.BanChatMemberAsync(
                 chat.Id, userId, Arg.Any<DateTime?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
@@ -404,7 +404,7 @@ public class BanHandlerTests
     [Test]
     public async Task TempBanAsync_SchedulerFails_TheBanStands()
     {
-        // The end date is stored, so startup recovery queues the missing expiry
+        // The end date is stored, so temp ban recovery queues the missing expiry
         const long userId = 12345L;
         _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
         _mockJobScheduler.ScheduleJobAsync(

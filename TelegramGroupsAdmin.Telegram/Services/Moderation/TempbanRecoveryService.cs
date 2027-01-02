@@ -30,12 +30,13 @@ public sealed class TempbanRecoveryService(
         }
 
         var overdue = bans.Count(b => b.ExpiresAt <= now);
-        logger.LogInformation(
+        logger.Log(
+            overdue > 0 ? LogLevel.Information : LogLevel.Debug,
             "Temp ban recovery found {Overdue} overdue and {Running} running temp bans",
             overdue, bans.Count - overdue);
     }
 
-    /// <summary>A failure is logged and left for the next start, so it does not cost the other users theirs.</summary>
+    /// <summary>A failure is logged and left for the next recovery, so it does not cost the other users theirs.</summary>
     private async Task QueueExpiryAsync(
         TempBan ban, UserIdentity user, DateTimeOffset now, CancellationToken cancellationToken)
     {

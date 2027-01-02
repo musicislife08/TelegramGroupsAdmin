@@ -28,7 +28,7 @@ using TelegramGroupsAdmin.Telegram.Services.UserApi;
 namespace TelegramGroupsAdmin.IntegrationTests.Telegram;
 
 /// <summary>
-/// A temp ban whose expiry job was lost: startup recovery queues a new one and the job lifts the ban.
+/// A temp ban whose expiry job was lost: recovery queues a new one and the job lifts the ban.
 /// Real repository, ban handler, moderation service and job on a golden clone; only Telegram, the
 /// scheduler and the moderation collaborators an unban does not depend on are substituted.
 /// </summary>
