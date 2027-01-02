@@ -115,6 +115,11 @@ public interface ITelegramUserRepository
     Task<DateTimeOffset?> GetTempBanExpiryAsync(long telegramUserId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Every stored temp ban: banned users with an end date, past or future. Permanent bans are left out.
+    /// </summary>
+    Task<IReadOnlyList<UiModels.TempBan>> GetTempBansAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Check if user is trusted (source of truth: telegram_users.is_trusted).
     /// </summary>
     Task<bool> IsTrustedAsync(long telegramUserId, CancellationToken cancellationToken = default);

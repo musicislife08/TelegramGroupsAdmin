@@ -188,13 +188,19 @@ public class BotBanHandler : IBotBanHandler
                 Reason: reason ?? "Temporary ban",
                 ExpiresAt: expiresAt);
 
-            var delaySeconds = (int)(expiresAt - DateTimeOffset.UtcNow).TotalSeconds;
+            // Rounded up: a job that fires early would find the ban still running
+            var delaySeconds = (int)Math.Ceiling((expiresAt - DateTimeOffset.UtcNow).TotalSeconds);
+            var expiryKey = TempbanExpiry(user.Id);
+
+            // The ban is stored, so its expiry must be queued even if the caller gives up now.
+            // The scheduler skips a key that is already queued, so an earlier ban's job goes first.
+            await _jobScheduler.CancelJobAsync(expiryKey, CancellationToken.None);
             var jobId = await _jobScheduler.ScheduleJobAsync(
                 "TempbanExpiry",
                 payload,
                 delaySeconds: delaySeconds,
-                deduplicationKey: None,
-                cancellationToken);
+                deduplicationKey: expiryKey,
+                CancellationToken.None);
 
             _logger.LogInformation(
                 "Temp ban completed for {User}: {Success} succeeded, {Failed} failed. " +

@@ -14,6 +14,7 @@ using TelegramGroupsAdmin.Telegram.Services.BotCommands;
 using TelegramGroupsAdmin.Telegram.Services.BotCommands.Commands;
 using TelegramGroupsAdmin.Telegram.Services.DmCelebrations;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
+using TelegramGroupsAdmin.Telegram.Services.Moderation;
 using TelegramGroupsAdmin.Telegram.Services.Moderation.Actions;
 using TelegramGroupsAdmin.Telegram.Services.Moderation.Handlers;
 using TelegramGroupsAdmin.Telegram.Services.Moderation.Infrastructure;
@@ -142,6 +143,7 @@ public static class ServiceCollectionExtensions
             services.AddScoped<IBotUserService, BotUserService>();
             services.AddScoped<IBotMediaService, BotMediaService>();
             services.AddScoped<IBotModerationService, BotModerationService>();
+            services.AddScoped<ITempbanRecoveryService, TempbanRecoveryService>();
 
             // Report service
             services.AddScoped<IReportService, ReportService>();

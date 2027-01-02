@@ -1137,6 +1137,18 @@ public class TelegramUserRepository : ITelegramUserRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<UiModels.TempBan>> GetTempBansAsync(CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.TelegramUsers
+            .AsNoTracking()
+            .Where(u => u.IsBanned && u.BanExpiresAt != null)
+            .Select(u => new UiModels.TempBan(u.TelegramUserId, u.BanExpiresAt!.Value))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<bool> IsTrustedAsync(long telegramUserId, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);

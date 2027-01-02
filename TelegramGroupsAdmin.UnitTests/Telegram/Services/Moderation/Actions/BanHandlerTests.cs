@@ -286,6 +286,51 @@ public class BanHandlerTests
     }
 
     [Test]
+    public async Task TempBanAsync_AgainWithANewEndDate_ReplacesTheQueuedExpiry()
+    {
+        // The scheduler skips a key that is already queued, so the old expiry has to go first
+        const long userId = 12345L;
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+
+        var result = await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromDays(7), "Again");
+
+        Assert.That(result.Success, Is.True);
+        Received.InOrder(() =>
+        {
+            _mockJobScheduler.CancelJobAsync($"TempbanExpiry_{userId}", Arg.Any<CancellationToken>());
+            _mockJobScheduler.ScheduleJobAsync(
+                "TempbanExpiry",
+                Arg.Is<TempbanExpiryJobPayload>(p => p!.ExpiresAt == result.ExpiresAt),
+                Arg.Any<int>(),
+                $"TempbanExpiry_{userId}",
+                Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Test]
+    public async Task TempBanAsync_CallerCancelsOnceTheBanIsStored_StillQueuesTheExpiry()
+    {
+        const long userId = 12345L;
+        using var cancellation = new CancellationTokenSource();
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+        _mockUserRepository
+            .SetBanStatusAsync(userId, true, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => cancellation.CancelAsync());
+
+        await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromHours(1), "Test",
+            cancellationToken: cancellation.Token);
+
+        await _mockJobScheduler.Received(1).ScheduleJobAsync(
+            "TempbanExpiry",
+            Arg.Any<TempbanExpiryJobPayload>(),
+            Arg.Any<int>(),
+            $"TempbanExpiry_{userId}",
+            Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
+    }
+
+    [Test]
     public async Task TempBanAsync_ExceptionThrown_ReturnsFailure()
     {
         // Arrange
