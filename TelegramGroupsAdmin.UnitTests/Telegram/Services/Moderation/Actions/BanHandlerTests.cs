@@ -467,6 +467,35 @@ public class BanHandlerTests
     #region BanInChatAsync Tests
 
     [Test]
+    public async Task BanInChatAsync_RunningTempBan_KeepsTheEndDate()
+    {
+        const long userId = 12345L;
+        var expiresAt = DateTimeOffset.UtcNow.AddHours(6);
+        _mockUserRepository.GetTempBanExpiryAsync(userId, Arg.Any<CancellationToken>()).Returns(expiresAt);
+
+        var result = await _handler.BanInChatAsync(
+            UserIdentity.ForTest(userId), ChatIdentity.FromId(-100001), Actor.AutoDetection, "Lazy ban sync");
+
+        Assert.That(result.Success, Is.True);
+        await _mockUserRepository.Received(1).SetBanStatusAsync(
+            userId, isBanned: true, expiresAt: expiresAt, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task BanInChatAsync_NoTempBan_BansPermanently()
+    {
+        const long userId = 12345L;
+        _mockUserRepository.GetTempBanExpiryAsync(userId, Arg.Any<CancellationToken>()).Returns((DateTimeOffset?)null);
+
+        var result = await _handler.BanInChatAsync(
+            UserIdentity.ForTest(userId), ChatIdentity.FromId(-100001), Actor.AutoDetection, "Lazy ban sync");
+
+        Assert.That(result.Success, Is.True);
+        await _mockUserRepository.Received(1).SetBanStatusAsync(
+            userId, isBanned: true, expiresAt: null, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task BanInChatAsync_SingleChat_SuccessfulBan_ReturnsSuccessWithOneChat()
     {
         // Arrange

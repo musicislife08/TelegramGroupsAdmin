@@ -155,7 +155,8 @@ public class WelcomeService(
 
             // Early-out: If user is already globally banned, apply single-chat ban and skip welcome.
             // Pre-banned status wins over any bypass — this MUST run before Step 2.5.
-            if (existingUser?.IsBanned == true)
+            // IsBannedAsync, not the IsBanned flag: the flag can outlive a temp ban that has ended
+            if (await telegramUserRepository.IsBannedAsync(user.Id, cancellationToken))
             {
                 logger.LogInformation(
                     "Pre-banned user {User} joined {Chat} - applying ban and skipping welcome",

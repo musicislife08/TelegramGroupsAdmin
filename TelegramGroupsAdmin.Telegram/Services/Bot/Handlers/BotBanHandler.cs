@@ -113,8 +113,12 @@ public class BotBanHandler : IBotBanHandler
             var apiClient = await _botClientFactory.GetApiClientAsync();
             await apiClient.BanChatMemberAsync(chat.Id, user.Id, ct: cancellationToken);
 
+            // Syncing a running temp ban to this chat must not make it permanent
+            var tempBanExpiry = await _userRepository.GetTempBanExpiryAsync(user.Id, cancellationToken);
+            var expiresAt = tempBanExpiry > DateTimeOffset.UtcNow ? tempBanExpiry : null;
+
             // Ensure global ban status is set (idempotent if already banned)
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: null, cancellationToken);
+            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, cancellationToken);
 
             _logger.LogInformation(
                 "Single-chat ban completed for {User} in {Chat} (lazy sync)",
