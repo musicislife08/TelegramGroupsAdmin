@@ -330,6 +330,7 @@ Message 211168 (Main Community, `/spam` decision dr 1490) was the snapshot's one
 #### Global config (chat_id = 0)
 - `configs.id` = `1`, `chat_id` = `0`
 - Carries the only non-NULL global `welcome_config` baseline. Encrypted JSONB columns NULL in the SQL (DataProtection injection target); `api_keys` is written post-load from `04_configs.api_keys.json` (`GoldenDatasetConstants.SystemConfig`).
+- `background_jobs_config` (canonical edit 2027-01-02): every job has a `Retry` setting. `DatabaseMaintenanceJob` has a customized one (on, 5 retries, first wait 60 s); the others have their defaults. Every job is disabled.
 - Use when: a test reads global fallback configuration or exercises the encrypted-column injection path.
 - `backup_encryption_config` deliberately keeps the legacy `Algorithm` and `Iterations` keys, which the model no longer has. Real deployments carry them until the next passphrase rotation, so the row is the anchor for tolerant-deserialization tests (`BackupEncryptionConfigStoredJsonTests`, constant `GoldenDatasetConstants.SystemConfig.GlobalChatId`). Do not strip the keys.
 

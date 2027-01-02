@@ -481,7 +481,14 @@ public class BackupServiceTests
     [Test]
     public async Task RestoreAsync_JobsWithoutARetrySetting_GetTheirDefaults()
     {
-        // The canonical jobs were stored before the retry setting existed.
+        // TEST-DATA RULE EXCEPTION: canonical holds the current shape, where every job has a retry
+        // setting, so it cannot also hold an install from before the setting existed.
+        await _testHelper!.ExecuteSqlAsync(
+            """
+            UPDATE configs SET background_jobs_config = jsonb_set(background_jobs_config, '{Jobs}',
+                (SELECT jsonb_object_agg(key, value - 'Retry') FROM jsonb_each(background_jobs_config -> 'Jobs')))
+            WHERE chat_id = 0
+            """);
         var jobConfigService = new BackgroundJobConfigService(
             _serviceProvider!.GetRequiredService<IDbContextFactory<Data.AppDbContext>>(),
             NullLogger<BackgroundJobConfigService>.Instance,

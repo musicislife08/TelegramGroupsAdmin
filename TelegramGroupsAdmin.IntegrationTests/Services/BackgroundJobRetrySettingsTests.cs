@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
@@ -15,8 +16,8 @@ using TelegramGroupsAdmin.IntegrationTests.TestHelpers;
 namespace TelegramGroupsAdmin.IntegrationTests.Services;
 
 /// <summary>
-/// The retry setting of scheduled jobs, on the canonical global config. Its jobs were stored
-/// before the setting existed, so none of them has one.
+/// The retry setting of scheduled jobs, on the canonical global config. Every job there has one:
+/// Database Maintenance a customized one, the others their defaults.
 /// </summary>
 [TestFixture]
 public class BackgroundJobRetrySettingsTests
@@ -45,7 +46,7 @@ public class BackgroundJobRetrySettingsTests
 
         var stored = await _configService.GetAllJobsAsync();
         Assert.That(stored, Is.Not.Empty);
-        Assert.That(stored.Values.Select(job => job.Retry), Is.All.Null, "Precondition: no stored retry setting");
+        Assert.That(stored.Values.Select(job => job.Retry), Is.All.Not.Null, "Precondition: a stored retry setting");
     }
 
     [TearDown]
@@ -58,6 +59,7 @@ public class BackgroundJobRetrySettingsTests
     [Test]
     public async Task EnsureDefaults_JobsWithoutRetry_GetTheirDefaults()
     {
+        await RemoveRetrySettingsAsync();
         var before = await _configService.GetAllJobsAsync();
 
         await _configService.EnsureDefaultConfigsAsync();
@@ -80,6 +82,8 @@ public class BackgroundJobRetrySettingsTests
     [Test]
     public async Task EnsureDefaults_FillingInDefaults_DoesNotRequestResync()
     {
+        await RemoveRetrySettingsAsync();
+
         await _configService.EnsureDefaultConfigsAsync();
         await _configService.EnsureDefaultConfigsAsync();
 
@@ -89,14 +93,13 @@ public class BackgroundJobRetrySettingsTests
     [Test]
     public async Task EnsureDefaults_KeepsASavedRetrySetting()
     {
-        await _configService.EnsureDefaultConfigsAsync();
-        var job = await GetJobAsync(BackgroundJobNames.BlocklistSync);
-        job.Retry = new JobRetrySettings { Enabled = false };
-        await _configService.UpdateJobConfigAsync(job.JobName, job);
+        var saved = (await GetJobAsync(BackgroundJobNames.DatabaseMaintenance)).Retry;
+        Assert.That(saved, Is.Not.EqualTo(JobRetryDefaults.For(BackgroundJobNames.DatabaseMaintenance)),
+            "Precondition: canonical customizes this job's retries");
 
         await _configService.EnsureDefaultConfigsAsync();
 
-        Assert.That((await GetJobAsync(BackgroundJobNames.BlocklistSync)).Retry?.Enabled, Is.False);
+        Assert.That((await GetJobAsync(BackgroundJobNames.DatabaseMaintenance)).Retry, Is.EqualTo(saved));
     }
 
     [Test]
@@ -112,10 +115,8 @@ public class BackgroundJobRetrySettingsTests
             _provider.GetRequiredService<IQuartzScheduleConverter>());
         var triggerKey = new TriggerKey($"{BackgroundJobNames.BlocklistSync}_Trigger", "ScheduledJobs");
 
-        await _configService.EnsureDefaultConfigsAsync();
+        await EnableJobAsync(BackgroundJobNames.BlocklistSync);
         var job = await GetJobAsync(BackgroundJobNames.BlocklistSync);
-        job.Enabled = true;
-        await _configService.UpdateJobConfigAsync(job.JobName, job);
         await synchronizer.SyncAsync(scheduler, CancellationToken.None);
         var before = await scheduler.GetTrigger(triggerKey);
 
@@ -139,7 +140,6 @@ public class BackgroundJobRetrySettingsTests
     [Test]
     public async Task UpdateJobConfig_RetryChanged_RequestsResync()
     {
-        await _configService.EnsureDefaultConfigsAsync();
         var job = await GetJobAsync(BackgroundJobNames.BlocklistSync);
         job.Retry = new JobRetrySettings { Enabled = true, FirstDelaySeconds = 60 };
 
@@ -151,7 +151,6 @@ public class BackgroundJobRetrySettingsTests
     [Test]
     public async Task UpdateJobConfig_OnlyNextRunChanged_DoesNotRequestResync()
     {
-        await _configService.EnsureDefaultConfigsAsync();
         var job = await GetJobAsync(BackgroundJobNames.BlocklistSync);
         job.NextRunAt = DateTimeOffset.UtcNow.AddDays(1);
 
@@ -165,13 +164,33 @@ public class BackgroundJobRetrySettingsTests
     public async Task UpdateJobConfig_WithoutARetrySetting_KeepsTheStoredOne()
     {
         var stale = await GetJobAsync(BackgroundJobNames.BlocklistSync);
-        await _configService.EnsureDefaultConfigsAsync();
+        stale.Retry = null;
 
         await _configService.UpdateJobConfigAsync(stale.JobName, stale);
 
         Assert.That((await GetJobAsync(BackgroundJobNames.BlocklistSync)).Retry?.Enabled, Is.True);
         _resyncSignal.DidNotReceive().RequestResync();
     }
+
+    // TEST-DATA RULE EXCEPTION: canonical holds the current shape, where every job has a retry setting,
+    // so it cannot also hold an install from before the setting existed.
+    private Task RemoveRetrySettingsAsync() =>
+        _testHelper.ExecuteSqlAsync(
+            """
+            UPDATE configs SET background_jobs_config = jsonb_set(background_jobs_config, '{Jobs}',
+                (SELECT jsonb_object_agg(key, value - 'Retry') FROM jsonb_each(background_jobs_config -> 'Jobs')))
+            WHERE chat_id = 0
+            """);
+
+    // TEST-DATA RULE EXCEPTION: every canonical job is disabled. Enabling one there would make each
+    // test that starts the app on canonical data schedule it.
+    private Task EnableJobAsync(string jobName) =>
+        _testHelper.ExecuteSqlAsync(
+            $$"""
+            UPDATE configs SET background_jobs_config =
+                jsonb_set(background_jobs_config, '{Jobs,{{jobName}},Enabled}', 'true', false)
+            WHERE chat_id = 0
+            """);
 
     private async Task<BackgroundJobConfig> GetJobAsync(string jobName) =>
         await _configService.GetJobConfigAsync(jobName)
