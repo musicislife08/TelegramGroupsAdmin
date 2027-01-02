@@ -30,14 +30,14 @@ public class DatabaseMaintenanceJob : IJob
 
     public async Task Execute(IJobExecutionContext context)
     {
-        // Extract payload from job data map (deserialize from JSON string)
+        // Extract payload from merged job data map (covers both trigger and job-level data)
         // Scheduled triggers don't have payloads, manual triggers do
         DatabaseMaintenancePayload payload;
 
-        if (context.JobDetail.JobDataMap.ContainsKey(JobDataKeys.PayloadJson))
+        if (context.MergedJobDataMap.ContainsKey(JobDataKeys.PayloadJson))
         {
             // Manual trigger - deserialize provided payload
-            var payloadJson = context.JobDetail.JobDataMap.GetString(JobDataKeys.PayloadJson)!;
+            var payloadJson = context.MergedJobDataMap.GetString(JobDataKeys.PayloadJson)!;
             payload = JsonSerializer.Deserialize<DatabaseMaintenancePayload>(payloadJson)
                 ?? throw new InvalidOperationException("Failed to deserialize DatabaseMaintenancePayload");
         }
