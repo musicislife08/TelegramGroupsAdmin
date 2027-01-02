@@ -46,7 +46,7 @@
     <PackageVersion Include="Telegram.Bot" Version="22.10.5.2" />
     <PackageVersion Include="WTelegramClient" Version="4.4.14" />
     <!-- Background Jobs -->
-    <PackageVersion Include="AppAny.Quartz.EntityFrameworkCore.Migrations.PostgreSQL" Version="0.6.0" />
+    <PackageVersion Include="AppAny.Quartz.EntityFrameworkCore.Migrations.PostgreSQL" Version="0.6.3" />
     <PackageVersion Include="HumanCron" Version="0.8.0" />
     <PackageVersion Include="HumanCron.Quartz" Version="0.8.0" />
     <PackageVersion Include="Quartz" Version="3.20.1" />
