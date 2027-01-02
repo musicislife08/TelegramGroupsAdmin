@@ -372,12 +372,16 @@ public class BotChatService(
     /// When a Group is upgraded to Supergroup (e.g., granting admin), Telegram:
     /// 1. Creates a new Supergroup with different chat ID
     /// 2. Old Group becomes inaccessible (invalid chat ID)
-    /// We delete the old chat record since the ID is now invalid
+    /// We delete the old chat record and its cached health since the ID is now invalid
     /// </summary>
     public async Task HandleChatMigrationAsync(long oldChatId, long newChatId, CancellationToken ct = default)
     {
         try
         {
+            // Full health checks skip a deleted chat, so a healthy entry would stay until a restart and
+            // every temp ban expiry would fail on the dead chat ID
+            healthCache.RemoveHealth(oldChatId);
+
             // Delete old chat record (the old chat ID is now invalid)
             var oldChat = await managedChatsRepo.GetByChatIdAsync(oldChatId, ct);
             if (oldChat != null)

@@ -2,10 +2,12 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramGroupsAdmin.Core.Extensions;
+using TelegramGroupsAdmin.Core.Metrics;
 using TelegramGroupsAdmin.Core.Services;
 using TelegramGroupsAdmin.Configuration.Services;
 using TelegramGroupsAdmin.Data;
@@ -329,6 +331,34 @@ public class BotChatServiceTests
             Assert.That(oldChat.IsDeleted, Is.True, "Old chat should be marked as deleted");
         }
         // If null, that's also acceptable (hard delete per SUT implementation)
+    }
+
+    [TestCase(MainChatId, true)]
+    [TestCase(SyntheticChatId, false)]
+    public async Task HandleChatMigrationAsync_ForgetsTheOldChatsHealth(long oldChatId, bool hasRow)
+    {
+        // The app's real cache, holding a healthy entry from before the upgrade
+        var healthCache = new ChatHealthCache(NullLogger<ChatHealthCache>.Instance, new CacheMetrics());
+        healthCache.SetHealth(oldChatId, new ChatHealthStatus
+        {
+            Chat = ChatIdentity.FromId(oldChatId),
+            Status = ChatHealthStatusType.Healthy,
+            AccessOutcome = ChatAccessOutcome.BotIsAdmin
+        });
+        using var scope = _serviceProvider!.CreateScope();
+        var service = ActivatorUtilities.CreateInstance<BotChatService>(scope.ServiceProvider, healthCache);
+        var activeBefore = await _managedChatsRepo!.GetActiveChatsAsync();
+        Assert.That(activeBefore.Any(c => c.Identity.Id == oldChatId), Is.EqualTo(hasRow),
+            "MainChat must be active in canonical, and the synthetic chat must have no row");
+
+        await service.HandleChatMigrationAsync(oldChatId, newChatId: -100222222222L);
+
+        var undetermined = await service.GetUndeterminedChatsAsync([]);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(service.GetHealthyChatIdentities().Select(c => c.Id), Does.Not.Contain(oldChatId));
+            Assert.That(undetermined.Select(c => c.Id), Does.Not.Contain(oldChatId));
+        }
     }
 
     #endregion
