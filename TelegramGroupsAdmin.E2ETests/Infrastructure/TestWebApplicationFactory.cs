@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using NSubstitute;
 using Telegram.Bot;
@@ -37,6 +38,13 @@ namespace TelegramGroupsAdmin.E2ETests.Infrastructure;
 /// </summary>
 public class TestWebApplicationFactory : WebApplicationFactory<Program>
 {
+    /// <summary>
+    /// How long a test's app may take to stop. A test can end while the page is still opening its
+    /// Blazor circuit. Disposing that circuit then waits on JS calls to a browser that has gone,
+    /// and the host waits with it for the whole shutdown timeout (30 seconds by default).
+    /// </summary>
+    private static readonly TimeSpan HostShutdownTimeout = TimeSpan.FromSeconds(2);
+
     private readonly string _databaseName;
     private readonly bool _databaseAlreadyExists;
     private readonly string? _sharedKeysDirectory;
@@ -340,6 +348,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            services.Configure<HostOptions>(options => options.ShutdownTimeout = HostShutdownTimeout);
+
             // Remove ALL existing DbContext registrations (including pool and factory)
             // The app registers both AddDbContext and AddPooledDbContextFactory
             var dbContextDescriptors = services
