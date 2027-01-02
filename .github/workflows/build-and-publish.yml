@@ -165,6 +165,16 @@ jobs:
           path: ${{ matrix.project }}/TestResults/*.trx
           retention-days: 7
 
+      # Screenshots and Playwright traces, which the E2E base class writes only for failed tests
+      - name: Upload failure screenshots and traces
+        uses: actions/upload-artifact@v7
+        if: failure() && matrix.playwright
+        with:
+          name: test-artifacts-${{ matrix.name }}
+          path: ${{ matrix.project }}/bin/Release/net11.0/test-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Shared versioning job for Docker builds (runs before parallel platform builds)
   docker-version:
     name: Determine Docker Version
