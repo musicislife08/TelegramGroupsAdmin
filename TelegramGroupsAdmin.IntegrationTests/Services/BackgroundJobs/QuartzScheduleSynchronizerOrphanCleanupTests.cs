@@ -130,6 +130,31 @@ public class QuartzScheduleSynchronizerOrphanCleanupTests
         Assert.That(remaining, Does.Contain(BackgroundJobNames.DeleteMessage));
     }
 
+    [TestCase("TempbanExpiry_0123456789abcdef0123456789abcdef")]
+    [TestCase("WelcomeTimeout_-1001_42")]
+    public async Task SyncAsync_KeepsQueuedAdHocJobs(string jobName)
+    {
+        await QueueAdHocAsync(jobName);
+
+        await _synchronizer.SyncAsync(_scheduler, CancellationToken.None);
+
+        Assert.That(await _scheduler.CheckExists(new JobKey(jobName, "AdHoc")), Is.True);
+    }
+
+    private async Task QueueAdHocAsync(string name)
+    {
+        // Mirrors QuartzJobScheduler: a non-durable job in the AdHoc group with a delayed trigger.
+        var job = JobBuilder.Create<NoOpJob>()
+            .WithIdentity(name, "AdHoc")
+            .Build();
+        var trigger = TriggerBuilder.Create()
+            .WithIdentity($"{name}_trigger", "AdHoc")
+            .StartAt(DateTimeOffset.UtcNow.AddHours(1))
+            .Build();
+
+        await _scheduler.ScheduleJob(job, trigger);
+    }
+
     private sealed class NoOpJob : IJob
     {
         public Task Execute(IJobExecutionContext context) => Task.CompletedTask;

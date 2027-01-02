@@ -60,7 +60,7 @@ public class QuartzScheduleSynchronizer(
 
         // Clean up orphaned Quartz jobs whose types were removed (e.g., after job merges/renames).
         // Use BackgroundJobNames.AllRegisteredNames — the authoritative CLR-registered set — instead
-        // of allJobs.Keys (DB-config keyset). This prevents legitimate ad-hoc jobs (DeleteMessage,
+        // of allJobs.Keys (DB-config keyset). This prevents legitimate registered jobs (DeleteMessage,
         // FileScan, etc.) from being deleted on every startup. (#459)
         await RemoveOrphanedJobsAsync(scheduler, BackgroundJobNames.AllRegisteredNames, cancellationToken);
 
@@ -108,6 +108,8 @@ public class QuartzScheduleSynchronizer(
     /// <summary>
     /// Removes Quartz jobs and triggers that reference types no longer registered.
     /// Prevents TypeLoadException on startup when jobs are renamed or merged.
+    /// Queued on-demand jobs are named per request, so they are removed only when
+    /// their job class can no longer be loaded.
     /// </summary>
     private async Task RemoveOrphanedJobsAsync(
         IScheduler scheduler,
@@ -118,11 +120,42 @@ public class QuartzScheduleSynchronizer(
 
         foreach (var jobKey in allQuartzJobs)
         {
-            if (!registeredJobNames.Contains(jobKey.Name))
+            var isOrphaned = jobKey.Group == JobGroups.AdHoc
+                ? await IsJobClassMissingAsync(scheduler, jobKey, cancellationToken)
+                : !registeredJobNames.Contains(jobKey.Name);
+
+            if (isOrphaned)
             {
                 await scheduler.DeleteJob(jobKey, cancellationToken);
                 logger.LogWarning("Removed orphaned Quartz job {JobName} — type no longer registered", jobKey.Name);
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether loading the job fails because its class or assembly no longer exists.
+    /// Any other load failure keeps the job, since deleting a queued job loses its work.
+    /// </summary>
+    private async Task<bool> IsJobClassMissingAsync(
+        IScheduler scheduler,
+        JobKey jobKey,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await scheduler.GetJobDetail(jobKey, cancellationToken);
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            for (var inner = ex.InnerException; inner != null; inner = inner.InnerException)
+            {
+                if (inner is TypeLoadException or FileNotFoundException)
+                    return true;
+            }
+
+            logger.LogError(ex, "Failed to load queued job {JobName}, keeping it", jobKey.Name);
+            return false;
         }
     }
 
