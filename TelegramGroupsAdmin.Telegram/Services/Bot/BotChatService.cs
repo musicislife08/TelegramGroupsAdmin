@@ -94,6 +94,24 @@ public class BotChatService(
         return healthCache.GetHealthyChatIdentities();
     }
 
+    public async Task<IReadOnlyList<ChatIdentity>> GetUndeterminedChatsAsync(
+        IReadOnlyCollection<ChatIdentity> actedOnChats, CancellationToken ct = default)
+    {
+        var actedOnIds = actedOnChats.Select(c => c.Id).ToHashSet();
+        var activeChats = await managedChatsRepo.GetActiveChatsAsync(ct);
+
+        return activeChats
+            .Select(c => c.Identity)
+            .Where(c => !actedOnIds.Contains(c.Id) && IsUndetermined(healthCache.GetCachedHealth(c.Id)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Healthy counts too: a healthy chat that was not acted on turned healthy after the action took its list.
+    /// </summary>
+    private static bool IsUndetermined(ChatHealthStatus? health) =>
+        health is null or { AccessOutcome: ChatAccessOutcome.NoAnswer } or { Status: ChatHealthStatusType.Healthy };
+
     /// <summary>
     /// Handle MyChatMember updates (bot added/removed, admin promotion/demotion)
     /// Only tracks groups/supergroups - private chats are not managed

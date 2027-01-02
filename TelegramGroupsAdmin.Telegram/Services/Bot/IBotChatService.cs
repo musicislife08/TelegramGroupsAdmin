@@ -39,6 +39,15 @@ public interface IBotChatService
     IReadOnlyList<ChatIdentity> GetHealthyChatIdentities();
 
     /// <summary>
+    /// Get the active managed chats an action missed for a reason that may pass: they are not in
+    /// <paramref name="actedOnChats"/>, and no health check has yet given a definite answer that the bot
+    /// cannot act there. Chats where the bot has no access, or lacks a permission, are left out.
+    /// </summary>
+    /// <param name="actedOnChats">The healthy chats the action was attempted in.</param>
+    Task<IReadOnlyList<ChatIdentity>> GetUndeterminedChatsAsync(
+        IReadOnlyCollection<ChatIdentity> actedOnChats, CancellationToken ct = default);
+
+    /// <summary>
     /// Handle MyChatMember updates (bot added/removed, admin promotion/demotion).
     /// Only tracks groups/supergroups - private chats are not managed.
     /// </summary>

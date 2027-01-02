@@ -14,6 +14,9 @@ public record ModerationResult
     public int WarningCount { get; init; }
     public bool AutoBanTriggered { get; init; }
 
+    /// <summary>An unban found that the record no longer held the ban to lift, and left it as it is.</summary>
+    public bool BanReplaced { get; init; }
+
     public static ModerationResult Failed(string errorMessage) =>
         new() { Success = false, ErrorMessage = errorMessage };
 

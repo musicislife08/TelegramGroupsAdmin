@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Quartz;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
@@ -11,6 +10,7 @@ using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.Telegram.Services.Bot;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.Moderation;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Jobs;
 
@@ -27,6 +27,7 @@ public class TempbanExpiryJobTests
     private IBotModerationService _moderation = null!;
     private IUserIdentityService _identities = null!;
     private ITelegramUserRepository _users = null!;
+    private CapturingLogger<TempbanExpiryJob> _logger = null!;
     private TempbanExpiryJob _job = null!;
 
     [SetUp]
@@ -35,8 +36,9 @@ public class TempbanExpiryJobTests
         _moderation = Substitute.For<IBotModerationService>();
         _identities = Substitute.For<IUserIdentityService>();
         _users = Substitute.For<ITelegramUserRepository>();
+        _logger = new CapturingLogger<TempbanExpiryJob>();
         _job = new TempbanExpiryJob(
-            NullLogger<TempbanExpiryJob>.Instance, _moderation, _identities, _users, new FixedTimeProvider(Now), new JobMetrics());
+            _logger, _moderation, _identities, _users, new FixedTimeProvider(Now), new JobMetrics());
     }
 
     private static IJobExecutionContext ContextWith(TempbanExpiryJobPayload payload)
@@ -85,14 +87,15 @@ public class TempbanExpiryJobTests
     [Test]
     public async Task Execute_FiresJustBeforeTheEndDate_Unbans()
     {
-        GivenBanEnding(Now.AddMilliseconds(900));
+        var banEndsAt = Now.AddMilliseconds(900);
+        GivenBanEnding(banEndsAt);
         _moderation.UnbanUserAsync(Arg.Any<UnbanIntent>(), Arg.Any<CancellationToken>())
             .Returns(new ModerationResult { Success = true });
 
         await _job.Execute(DueContext());
 
         await _moderation.Received(1).UnbanUserAsync(
-            Arg.Is<UnbanIntent>(i => i!.User.Id == 7 && i.RequireAllChats), Arg.Any<CancellationToken>());
+            Arg.Is<UnbanIntent>(i => i!.User.Id == 7 && i.RequireAllChats && i.OnlyIfBanEndsAt == banEndsAt), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -103,6 +106,17 @@ public class TempbanExpiryJobTests
             .Returns(new ModerationResult { Success = false, ErrorMessage = "1 chat failed" });
 
         Assert.ThrowsAsync<InvalidOperationException>(() => _job.Execute(DueContext()).AsTask());
+    }
+
+    [Test]
+    public void Execute_BanReplacedMeanwhile_FinishesWithoutAnError()
+    {
+        GivenBanEnding(Now.AddMinutes(-1));
+        _moderation.UnbanUserAsync(Arg.Any<UnbanIntent>(), Arg.Any<CancellationToken>())
+            .Returns(new ModerationResult { Success = true, BanReplaced = true });
+
+        Assert.DoesNotThrowAsync(() => _job.Execute(DueContext()).AsTask());
+        Assert.That(_logger.Entries.Select(e => e.Message), Has.None.Contain("Completed tempban expiry"));
     }
 
     private void GivenBanEnding(DateTimeOffset? expiresAt)

@@ -42,6 +42,7 @@ public class TempbanRecoveryTests
     private TelegramUserRepository _users = null!;
     private ITelegramApiClient _apiClient = null!;
     private IJobScheduler _scheduler = null!;
+    private BotBanHandler _banHandler = null!;
     private TempbanRecoveryService _recovery = null!;
     private TempbanExpiryJob _job = null!;
 
@@ -67,7 +68,7 @@ public class TempbanRecoveryTests
         clientFactory.GetApiClientAsync().Returns(_apiClient);
         _scheduler = Substitute.For<IJobScheduler>();
 
-        var banHandler = new BotBanHandler(
+        _banHandler = new BotBanHandler(
             chatService, clientFactory, _scheduler, _users, NullLogger<BotBanHandler>.Instance);
         var identities = new UserIdentityService(
             _users,
@@ -75,7 +76,7 @@ public class TempbanRecoveryTests
             Substitute.For<IUserActionsRepository>(),
             NullLogger<UserIdentityService>.Instance);
         var moderation = new BotModerationService(
-            banHandler,
+            _banHandler,
             Substitute.For<ITrustHandler>(),
             Substitute.For<IWarnHandler>(),
             Substitute.For<IBotModerationMessageHandler>(),
@@ -152,6 +153,39 @@ public class TempbanRecoveryTests
         {
             Assert.That(row.IsBanned, Is.True);
             Assert.That(row.BanExpiresAt, Is.EqualTo(storedExpiry));
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task OverdueTempBan_NewBanWhileUnbanning_IsKept(bool permanent)
+    {
+        await AssertOverdueTempBanAsync();
+        var payload = await RecoverExpiryPayloadAsync();
+        DateTimeOffset? newExpiry = null;
+
+        // What is under test: an admin bans the user again while the job is calling Telegram
+        _apiClient.UnbanChatMemberAsync(
+                Arg.Any<long>(), UserId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                var user = UserIdentity.ForTest(UserId);
+                if (permanent)
+                    await _banHandler.BanAsync(user, Actor.FromSystem("test"), "Banned again");
+                else
+                    newExpiry = (await _banHandler.TempBanAsync(
+                        user, Actor.FromSystem("test"), TimeSpan.FromDays(1), "Banned again")).ExpiresAt;
+            });
+
+        await _job.Execute(ContextWith(payload));
+
+        await using var after = await OpenContextAsync();
+        var row = await after.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == UserId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(row.IsBanned, Is.True);
+            Assert.That(row.BanExpiresAt, Is.EqualTo(newExpiry).Within(TimeSpan.FromMicroseconds(1)));
+            Assert.That(newExpiry.HasValue, Is.EqualTo(!permanent));
         }
     }
 

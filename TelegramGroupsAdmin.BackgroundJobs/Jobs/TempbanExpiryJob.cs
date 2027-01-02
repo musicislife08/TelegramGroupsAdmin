@@ -91,7 +91,8 @@ public class TempbanExpiryJob(
                         Executor = Core.Models.Actor.TempbanExpiry,
                         Reason = $"Tempban expired (original reason: {payload.Reason})",
                         RestoreTrust = false,
-                        RequireAllChats = true
+                        RequireAllChats = true,
+                        OnlyIfBanEndsAt = expiresAt
                     },
                     cancellationToken);
 
@@ -99,6 +100,15 @@ public class TempbanExpiryJob(
                 {
                     throw new InvalidOperationException(
                         $"Tempban expiry did not finish for user {user.Id}: {result.ErrorMessage}");
+                }
+
+                if (result.BanReplaced)
+                {
+                    logger.LogInformation(
+                        "Tempban expiry for {User} left the record alone: the ban changed while the expiry ran",
+                        user.DisplayName);
+                    success = true;
+                    return;
                 }
 
                 logger.LogInformation(

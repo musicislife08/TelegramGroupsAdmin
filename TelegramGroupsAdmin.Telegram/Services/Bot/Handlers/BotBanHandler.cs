@@ -235,6 +235,7 @@ public class BotBanHandler : IBotBanHandler
         Actor executor,
         string? reason,
         bool requireAllChats = false,
+        DateTimeOffset? onlyIfBanEndsAt = null,
         CancellationToken cancellationToken = default)
     {
         _logger.LogDebug(
@@ -249,7 +250,7 @@ public class BotBanHandler : IBotBanHandler
 
             var successCount = 0;
             var failCount = 0;
-            var deletedAccountCount = 0;
+            var nothingToLiftCount = 0;
 
             await Parallel.ForEachAsync(healthyChats, cancellationToken, async (chat, ct) =>
             {
@@ -262,7 +263,13 @@ public class BotBanHandler : IBotBanHandler
                 {
                     _logger.LogDebug("Cannot unban {User} in {Chat}: user ID no longer valid (deleted account?)",
                         user.ToLogDebug(), chat.ToLogDebug());
-                    Interlocked.Increment(ref deletedAccountCount);
+                    Interlocked.Increment(ref nothingToLiftCount);
+                }
+                catch (ApiRequestException ex) when (requireAllChats && IsBasicGroupRefusal(ex))
+                {
+                    _logger.LogDebug("Cannot unban {User} in {Chat}: a basic group keeps no ban to lift",
+                        user.ToLogDebug(), chat.ToLogDebug());
+                    Interlocked.Increment(ref nothingToLiftCount);
                 }
                 catch (Exception ex)
                 {
@@ -271,19 +278,39 @@ public class BotBanHandler : IBotBanHandler
                 }
             });
 
-            if (requireAllChats && (failCount > 0 || healthyChats.Count == 0))
+            if (requireAllChats)
             {
-                var error = healthyChats.Count == 0
-                    ? "No healthy chats to unban in"
-                    : $"Unban failed in {failCount} of {healthyChats.Count} chats";
-                _logger.LogWarning("Keeping ban status for {User}: {Error}", user.ToLogDebug(), error);
-                return UnbanResult.Failed(error);
+                // Looked up after the unbans, so a failed lookup does not stop them
+                var undeterminedChats = await _chatService.GetUndeterminedChatsAsync(healthyChats, cancellationToken);
+
+                if (failCount > 0 || undeterminedChats.Count > 0 || healthyChats.Count == 0)
+                {
+                    var error = healthyChats.Count == 0
+                        ? "No healthy chats to unban in"
+                        : $"Unban failed in {failCount} of {healthyChats.Count} healthy chats, " +
+                          $"and {undeterminedChats.Count} more could not be tried because their health is not known";
+                    _logger.LogWarning("Keeping ban status for {User}: {Error}", user.ToLogDebug(), error);
+                    return UnbanResult.Failed(error);
+                }
             }
 
-            // Update source of truth: clear is_banned flag
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: false, expiresAt: null, cancellationToken);
+            var chatsFailed = failCount + nothingToLiftCount;
 
-            var chatsFailed = failCount + deletedAccountCount;
+            // Update source of truth: clear is_banned flag
+            if (onlyIfBanEndsAt is { } banEndsAt)
+            {
+                if (!await _userRepository.ClearTempBanAsync(user.Id, banEndsAt, cancellationToken))
+                {
+                    _logger.LogWarning(
+                        "Leaving ban status for {User} as it is: the record no longer holds the ban ending at {BanEndsAt}",
+                        user.ToLogDebug(), banEndsAt);
+                    return UnbanResult.KeptReplacedBan(successCount, chatsFailed);
+                }
+            }
+            else
+            {
+                await _userRepository.SetBanStatusAsync(user.Id, isBanned: false, expiresAt: null, cancellationToken);
+            }
 
             _logger.LogInformation(
                 "Unban completed for {User}: {Success} succeeded, {Failed} failed",
@@ -297,6 +324,13 @@ public class BotBanHandler : IBotBanHandler
             return UnbanResult.Failed(ex.Message);
         }
     }
+
+    /// <summary>
+    /// Telegram's refusal to unban in a basic group. Only supergroups and channels keep a list of banned users.
+    /// </summary>
+    private static bool IsBasicGroupRefusal(ApiRequestException ex) =>
+        ex.ErrorCode == 400
+        && ex.Message.Contains("method is available only in supergroup and channel chats", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public async Task<BanResult> KickFromChatAsync(

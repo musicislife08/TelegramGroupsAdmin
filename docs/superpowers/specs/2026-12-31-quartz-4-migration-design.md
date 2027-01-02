@@ -136,8 +136,13 @@ the 4.x upgrade scripts, not for the AppAny move.
 - When it runs, `TempbanExpiryJob` reads the user's current ban. It does nothing unless the user is
   banned with an end date that has passed.
 - If unbanning fails in any chat, the job keeps `is_banned` and `ban_expires_at` and throws, so it is
-  retried. A deleted Telegram account (`PARTICIPANT_ID_INVALID`) does not count as a failure. Manual
-  unbans behave as they do today.
+  retried. A deleted Telegram account (`PARTICIPANT_ID_INVALID`) does not count as a failure, and
+  neither does a basic group, which keeps no ban to lift. Manual unbans behave as they do today.
+- An active chat whose health is not known, because it was not checked yet or the last check got no
+  answer, also counts as a failure. The other chats are still unbanned. A chat where Telegram
+  definitely said the bot cannot act does not count.
+- The job clears the ban only if it is still the one it read, in one conditional database update. A
+  ban issued while the job calls Telegram is kept, and the job ends without an error.
 - At startup, once the bot is connected, TGA looks at every user who is banned with an end date.
   Overdue bans are lifted through the same job. Bans still running get their expiry queued again if
   it is missing. Nothing runs when the bot is disabled.
@@ -225,6 +230,7 @@ is missing, so a later canonical edit fails loudly.
 | Queued on-demand jobs survive the cleanup; one whose class is gone is removed | In-memory scheduler, extending `QuartzScheduleSynchronizerOrphanCleanupTests` |
 | Startup lifts an overdue temp ban | Golden clone, user 9995544961449 @curveabdominal (`ExpiredBanUserId`), Telegram client mocked |
 | A failed unban keeps the ban and its end date, and the job throws | Same user, with the mocked client failing in one chat |
+| A ban issued while the expiry calls Telegram is kept | Same user. The new ban is what is tested, issued from the mocked client |
 | Expiry does nothing for a permanent ban, or a temp ban not yet due | Unit test. A running temp ban cannot be a fixed canonical row, because its end date would pass |
 | Run Now: each of the four fixed jobs uses the payload it was sent | Unit test |
 | Configure dialog shows, validates and saves the retry fields | Component test |

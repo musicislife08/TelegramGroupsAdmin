@@ -93,6 +93,13 @@ public interface ITelegramUserRepository
     Task SetBanStatusAsync(long telegramUserId, bool isBanned, DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Clear the user's temp ban, but only if it is still the one that ends at <paramref name="expiresAt"/>.
+    /// Check and update are one database statement, so a ban issued in the meantime is never cleared.
+    /// </summary>
+    /// <returns>False, with nothing changed, when the user is not banned with exactly that end date.</returns>
+    Task<bool> ClearTempBanAsync(long telegramUserId, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Add a warning to user's JSONB warnings collection.
     /// Returns the count of active (non-expired) warnings after insert.
     /// </summary>
