@@ -369,6 +369,25 @@ public class SettingsPage
         await Expect(dialog).Not.ToBeVisibleAsync();
     }
 
+    /// <summary>The "Retry on failure" switch of the open configuration dialog.</summary>
+    public ILocator RetrySwitch => Page.GetByRole(AriaRole.Dialog).GetByLabel("Retry on failure");
+
+    /// <summary>The number of retries, shown while retries are on.</summary>
+    public ILocator RetriesField => Page.GetByRole(AriaRole.Dialog).GetByLabel("Retries", new() { Exact = true });
+
+    /// <summary>The wait before the first retry, shown while retries are on.</summary>
+    public ILocator FirstWaitField => Page.GetByRole(AriaRole.Dialog).GetByLabel("First wait (seconds)");
+
+    /// <summary>
+    /// Saves the configuration dialog and waits for it to close.
+    /// </summary>
+    public async Task SaveJobConfigDialogAsync()
+    {
+        var dialog = Page.GetByRole(AriaRole.Dialog);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+        await Expect(dialog).Not.ToBeVisibleAsync();
+    }
+
     /// <summary>
     /// Cancels the configuration dialog.
     /// </summary>

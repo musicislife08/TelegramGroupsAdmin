@@ -94,4 +94,29 @@ public class BackgroundJobsGoldenTests : GoldenE2ETestBase
         await Expect(dialog.GetByLabel("Schedule")).ToHaveValueAsync(_originalSchedule);
         await Expect(dialog.GetByLabel("Message History")).Not.ToHaveValueAsync(editedRetention);
     }
+
+    [Test]
+    public async Task TurnRetriesOnForDataCleanup_PersistsAcrossReload()
+    {
+        await _settings.NavigateToBackgroundJobsAsync();
+        await _settings.OpenJobConfigDialogAsync(JobDisplayName);
+
+        // Guard: retries are off for this job before the test turns them on.
+        await Expect(_settings.RetrySwitch).Not.ToBeCheckedAsync();
+        await Expect(_settings.RetriesField).Not.ToBeVisibleAsync();
+
+        await _settings.RetrySwitch.CheckAsync();
+        await Expect(_settings.RetriesField).ToHaveValueAsync("3");
+        await Expect(_settings.FirstWaitField).ToHaveValueAsync("10");
+        await _settings.SaveJobConfigDialogAsync();
+        await Expect(_settings.SnackbarWithText($"{JobDisplayName} configuration saved")).ToBeVisibleAsync();
+
+        await Page.ReloadAsync();
+        await _settings.OpenJobConfigDialogAsync(JobDisplayName);
+
+        await Expect(_settings.RetrySwitch).ToBeCheckedAsync();
+        await Expect(_settings.RetriesField).ToHaveValueAsync("3");
+        await Expect(_settings.FirstWaitField).ToHaveValueAsync("10");
+        await Expect(Page.GetByRole(AriaRole.Dialog).GetByText("Waits 10s, 20s, 40s")).ToBeVisibleAsync();
+    }
 }

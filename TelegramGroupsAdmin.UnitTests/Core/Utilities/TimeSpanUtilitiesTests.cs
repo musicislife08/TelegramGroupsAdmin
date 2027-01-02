@@ -728,4 +728,16 @@ public class TimeSpanUtilitiesTests
     }
 
     #endregion
+
+    [TestCase(1, "1s")]
+    [TestCase(59, "59s")]
+    [TestCase(60, "1m")]
+    [TestCase(80, "1m 20s")]
+    [TestCase(3600, "1h")]
+    [TestCase(5400, "1h 30m")]
+    [TestCase(1843200, "21d 8h")]
+    public void FormatDurationCompact_KeepsEveryNonZeroPart(int seconds, string expected)
+    {
+        Assert.That(TimeSpanUtilities.FormatDurationCompact(TimeSpan.FromSeconds(seconds)), Is.EqualTo(expected));
+    }
 }

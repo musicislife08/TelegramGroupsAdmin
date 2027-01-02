@@ -126,6 +126,18 @@ public static class TimeSpanUtilities
     }
 
     /// <summary>
+    /// Format a TimeSpan in short units, keeping every non-zero part (e.g., "10s", "1m 20s", "21d 8h").
+    /// Fractions of a second are dropped.
+    /// </summary>
+    public static string FormatDurationCompact(TimeSpan duration)
+    {
+        (int Value, char Unit)[] parts =
+            [((int)duration.TotalDays, 'd'), (duration.Hours, 'h'), (duration.Minutes, 'm'), (duration.Seconds, 's')];
+
+        return string.Join(' ', parts.Where(part => part.Value > 0).Select(part => $"{part.Value}{part.Unit}"));
+    }
+
+    /// <summary>
     /// Format a TimeSpan with compound precision (e.g., "2 days 3 hours").
     /// Unlike <see cref="FormatDuration"/> which returns only the largest unit,
     /// this includes days + hours for durations >= 1 day with remaining hours.

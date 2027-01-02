@@ -5,6 +5,11 @@ namespace TelegramGroupsAdmin.Core.Models.BackgroundJobSettings;
 /// </summary>
 public record JobRetrySettings
 {
+    public const int MinRetries = 1;
+    public const int MaxAllowedRetries = 10;
+    public const int MinFirstDelaySeconds = 1;
+    public const int MaxFirstDelaySeconds = 3600;
+
     public bool Enabled { get; set; }
 
     /// <summary>Runs after the first failed one, before giving up.</summary>
