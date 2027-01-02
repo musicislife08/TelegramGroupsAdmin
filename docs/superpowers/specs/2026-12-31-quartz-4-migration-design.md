@@ -238,20 +238,14 @@ is missing, so a later canonical edit fails loudly.
 | Configure dialog shows, validates and saves the retry fields | Component test |
 
 Also check that `has-pending-model-changes` is clean, and once by hand that a Quartz 3.20.1 scheduler
-starts and fires on the migrated schema. Run the full solution suite, including E2E, before each PR.
+starts and fires on the migrated schema. Run the full solution suite, including E2E, before the PR.
 
 ## Delivery
 
-1. **PR 1: Quartz 4.** Packages, schema, code, the temp ban and queued job fix, the Run Now fix, and
-   built-in retries using the defaults above. Closes #460. The queued job fix is its own first
-   commit, so it can be released alone if the upgrade is delayed.
-2. **PR 2: retry settings.** The stored setting, the synchronizer update and the settings page.
+One PR into `develop`, after the December package update (#589) has merged: packages, schema, code,
+the temp ban and queued job fix, the Run Now fix, retries, and the retry settings page. Closes #460.
 
-Both target `develop`, after the December package update (#589) has merged. Until PR 2, scheduled jobs use
-the defaults above through a hardcoded policy on the trigger. Splitting it this way is the
-**builder's call**.
-
-Before deploying PR 1, take a backup and rehearse the upgrade on a copy of the production database.
+Before deploying, take a backup and rehearse the upgrade on a copy of the production database.
 Kass runs both. Also check the scheduler name and the stored cron expressions there, since only the
 dev database has been checked. List the users whose overdue temp bans the first start will lift.
 

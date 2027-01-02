@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- PR 1 is Tasks 1-8 on `feat/quartz-4`. PR 2 is Tasks 9-10 on `feat/job-retry-settings`, branched from `develop` after PR 1 merges. Both target `develop`.
+- All tasks ship in one PR from `feat/quartz-4-job-retries` into `develop`. The "PR 1" and "PR 2" headings below are stages of it.
 - `Quartz` 4.11.0, `Quartz.EntityFrameworkCore` 4.11.0, `HumanCron` and `HumanCron.Quartz` 0.10.0. NUnit stays at 4.6.1 and Slopwatch at 0.4.2.
 - Default retries: 3, after 10, 20 and 40 seconds. Temp ban expiry: 5, after 1, 2, 4, 8 and 16 minutes.
 - New jobs get no retries. Never set a scheduler-wide default policy.
