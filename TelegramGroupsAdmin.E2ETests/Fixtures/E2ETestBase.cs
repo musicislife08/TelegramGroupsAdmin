@@ -87,9 +87,7 @@ public abstract class E2ETestBase
         var isFailed = testStatus == NUnit.Framework.Interfaces.TestStatus.Failed;
 
         // Only capture artifacts (screenshots, traces) when tests fail
-        var shouldCaptureArtifacts = isFailed;
-
-        if (Page != null && shouldCaptureArtifacts)
+        if (Page != null && isFailed)
         {
             try
             {
@@ -105,18 +103,10 @@ public abstract class E2ETestBase
 
                 // Save trace on failure (per article: "Capture traces, screenshots, and videos on first retry")
                 // Traces are invaluable for debugging - show timeline, DOM snapshots, network calls
-                if (isFailed)
-                {
-                    var tracePath = Path.Combine(artifactsDir, $"{testName}_{timestamp}.zip");
-                    await Context.Tracing.StopAsync(new TracingStopOptions { Path = tracePath });
-                    TestContext.Out.WriteLine($"Trace saved: {tracePath}");
-                    TestContext.Out.WriteLine("View trace at: https://trace.playwright.dev/");
-                }
-                else
-                {
-                    // Discard trace for passing tests (don't save to disk)
-                    await Context.Tracing.StopAsync();
-                }
+                var tracePath = Path.Combine(artifactsDir, $"{testName}_{timestamp}.zip");
+                await Context.Tracing.StopAsync(new TracingStopOptions { Path = tracePath });
+                TestContext.Out.WriteLine($"Trace saved: {tracePath}");
+                TestContext.Out.WriteLine("View trace at: https://trace.playwright.dev/");
             }
             catch (Exception ex)
             {
@@ -141,6 +131,12 @@ public abstract class E2ETestBase
         // Each step is isolated: a throwing close must never skip disposing the app or dropping the
         // database clone. The first failure is rethrown once everything has run.
         List<Exception>? failures = null;
+        void RecordFailure(string step, Exception ex)
+        {
+            TestContext.Out.WriteLine($"Teardown step '{step}' failed: {ex.Message}");
+            (failures ??= []).Add(ex);
+        }
+
         async Task RunStepAsync(string step, Func<Task> action)
         {
             try
@@ -149,36 +145,22 @@ public abstract class E2ETestBase
             }
             catch (Exception ex)
             {
-                TestContext.Out.WriteLine($"Teardown step '{step}' failed: {ex.Message}");
-                (failures ??= []).Add(ex);
+                RecordFailure(step, ex);
             }
         }
 
         if (Page != null) await RunStepAsync("close page", () => Page.CloseAsync());
         if (Context != null) await RunStepAsync("close context", () => Context.CloseAsync());
-        if (Client != null)
+
+        // Not a RunStepAsync step: NUnit1032 only recognizes dispose calls made directly in this method
+        try
         {
-            try
-            {
-                Client.Dispose();
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Teardown step 'dispose client' failed: {ex.Message}");
-                (failures ??= []).Add(ex);
-            }
+            Client?.Dispose();
+            if (Factory != null) await Factory.DisposeAsync();
         }
-        if (Factory != null)
+        catch (Exception ex)
         {
-            try
-            {
-                await Factory.DisposeAsync();
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Teardown step 'dispose factory' failed: {ex.Message}");
-                (failures ??= []).Add(ex);
-            }
+            RecordFailure("dispose client and factory", ex);
         }
 
         // Deliberately outside the null guard: runs even when setup threw before the factory existed.
