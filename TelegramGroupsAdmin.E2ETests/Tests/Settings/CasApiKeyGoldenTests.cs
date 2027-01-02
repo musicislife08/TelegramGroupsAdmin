@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using TelegramGroupsAdmin.Configuration.Services;
+using TelegramGroupsAdmin.E2ETests.PageObjects;
 using TelegramGroupsAdmin.Testing.Golden;
 using static Microsoft.Playwright.Assertions;
 
@@ -34,9 +35,10 @@ public class CasApiKeyGoldenTests : GoldenE2ETestBase
         Assert.That(await config.GetCasApiKeyAsync(), Is.Null, "canonical api_keys carries no CAS key");
     }
 
+    /// <summary>Expands the CAS panel, which every fresh page load renders collapsed.</summary>
     private async Task OpenCasPanelAsync()
     {
-        await Page.GotoAsync(WelcomeSettingsUrl);
+        await Page.WaitForInteractiveAsync();
         await CasPanelHeader.ClickAsync();
         await Expect(KeyField).ToBeVisibleAsync();
     }
@@ -46,6 +48,7 @@ public class CasApiKeyGoldenTests : GoldenE2ETestBase
     {
         await AssertCanonicalHasCasEnabledAndNoKeyAsync();
         await LoginAsOwnerAsync();
+        await Page.GotoAsync(WelcomeSettingsUrl);
         await OpenCasPanelAsync();
 
         await Expect(Warning).ToBeVisibleAsync();
@@ -64,7 +67,9 @@ public class CasApiKeyGoldenTests : GoldenE2ETestBase
             Assert.That(await config.GetCasApiKeyAsync(), Is.EqualTo(TestKey), "the key is stored in the encrypted key store");
         }
 
-        // A fresh load shows the stored key, still masked, and no warning.
+        // A fresh load shows the stored key, still masked, and no warning. It has to be a reload:
+        // going to the same URL again only re-applies the #fragment, which leaves the panel open.
+        await Page.ReloadAsync();
         await OpenCasPanelAsync();
         await Expect(KeyField).ToHaveValueAsync(TestKey);
         await Expect(KeyField).ToHaveAttributeAsync("type", "password");
