@@ -177,6 +177,14 @@ dotnet test TelegramGroupsAdmin.E2ETests --logger "console;verbosity=detailed"
 dotnet test TelegramGroupsAdmin.E2ETests --filter "NavigationTests"
 ```
 
+### `ERR_NETWORK_CHANGED` failures
+
+Starting or stopping any Docker container on the same machine changes its network interfaces. Chromium
+reacts by dropping the requests in flight, even to 127.0.0.1. A test caught mid page load then fails
+because Blazor never started, usually as a timeout on `[data-interactive='true']`. The trace's console
+shows `net::ERR_NETWORK_CHANGED`. Avoid starting containers, including the integration tests, while the
+E2E suite runs.
+
 ### Debugging
 
 Set `Headless = false` in `E2ETestBase.cs` to see the browser:
