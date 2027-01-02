@@ -8,7 +8,7 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Authentication;
 /// Verifies the full chain: AuthCookieService → cookie → ClaimsIdentity → MainLayout → WebUserIdentity.
 /// </summary>
 [TestFixture]
-public class AuthIdentityTests : SharedAuthenticatedTestBase
+public class AuthIdentityTests : AuthenticatedTestBase
 {
     [Test]
     public async Task AppBar_ShowsUserEmail_AfterCookieLogin()

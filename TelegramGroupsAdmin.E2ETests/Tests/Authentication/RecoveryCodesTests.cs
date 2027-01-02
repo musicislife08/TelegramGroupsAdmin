@@ -11,10 +11,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Authentication;
 /// Tests for recovery codes functionality.
 /// - Regenerating recovery codes from Profile page
 /// - Login with recovery code when TOTP device is unavailable
-/// Uses SharedE2ETestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class RecoveryCodesTests : SharedE2ETestBase
+public class RecoveryCodesTests : E2ETestBase
 {
     private LoginPage _loginPage = null!;
     private LoginVerifyPage _verifyPage = null!;
@@ -34,7 +33,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_WithTotpEnabled_ShowsRegenerateButton()
     {
         // Arrange - create user with TOTP already enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("regen-visible"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -63,7 +62,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_RegenerateRecoveryCodes_RequiresPassword()
     {
         // Arrange - create user with TOTP enabled and login
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("regen-password"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -94,7 +93,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_RegenerateRecoveryCodes_WithValidPassword_ShowsCodes()
     {
         // Arrange - create user with TOTP enabled and login
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("regen-success"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -138,7 +137,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_RegenerateRecoveryCodes_WithInvalidPassword_ShowsError()
     {
         // Arrange - create user with TOTP enabled and login
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("regen-bad-pass"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -174,7 +173,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_RegenerateRecoveryCodes_CanCancel()
     {
         // Arrange - create user with TOTP enabled and login
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("regen-cancel"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -211,7 +210,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task Profile_Enable2FA_ShowsRecoveryCodesAfterSetup()
     {
         // Arrange - create user WITHOUT TOTP (will enable via Profile)
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("profile-enable"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -251,7 +250,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task LoginVerify_ShowsRecoveryCodeOption()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("recovery-option"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -272,7 +271,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task LoginVerify_ClickRecoveryCodeLink_ShowsRecoveryForm()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("recovery-form"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -310,7 +309,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task LoginVerify_WithValidRecoveryCode_LogsIn()
     {
         // Arrange - create user requiring TOTP setup to get recovery codes
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("recovery-login"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -353,7 +352,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task LoginVerify_WithInvalidRecoveryCode_ShowsError()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("recovery-invalid"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -382,7 +381,7 @@ public class RecoveryCodesTests : SharedE2ETestBase
     public async Task LoginVerify_RecoveryCode_IsOneTimeUse()
     {
         // Arrange - create user requiring TOTP setup to get recovery codes
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("recovery-onetime"))
             .WithStandardPassword()
             .WithEmailVerified()

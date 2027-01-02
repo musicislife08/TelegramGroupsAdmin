@@ -1,13 +1,15 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using TelegramGroupsAdmin.E2ETests.Infrastructure;
+using TelegramGroupsAdmin.Testing.Golden;
 using static Microsoft.Playwright.Assertions;
 
 namespace TelegramGroupsAdmin.E2ETests;
 
 /// <summary>
 /// Base class for all E2E tests. Provides browser context, page, and test server setup.
-/// Each test gets an isolated database and fresh browser context.
+/// Each test gets its own database, cloned from a session template, its own app instance
+/// and a fresh browser context. Nothing is shared between tests, so nothing needs resetting.
 /// </summary>
 public abstract class E2ETestBase
 {
@@ -22,25 +24,28 @@ public abstract class E2ETestBase
     /// </summary>
     protected TestEmailService EmailService => Factory.EmailService;
 
-    /// <summary>
-    /// Creates this test's factory. The default is a fresh factory with its own isolated database;
-    /// override to prepare the database first (e.g. clone a golden template).
-    /// </summary>
-    protected virtual Task<TestWebApplicationFactory> CreateFactoryAsync()
-        => Task.FromResult(new TestWebApplicationFactory());
+    /// <summary>Template this test's database is cloned from.</summary>
+    protected virtual GoldenTemplate Template => GoldenTemplate.Empty;
+
+    /// <summary>The per-test clone's database name.</summary>
+    protected string DatabaseName { get; private set; } = string.Empty;
+
+    /// <summary>Shape the clone before the app starts. The default leaves it as cloned.</summary>
+    protected virtual Task PrepareDatabaseAsync() => Task.CompletedTask;
 
     /// <summary>
-    /// Runs as the last step of <see cref="BaseTearDown"/>, after the factory is disposed —
-    /// also when setup failed before a factory existed. Override for extra cleanup.
+    /// Data-protection key ring the app instance starts with; null for a new one.
     /// </summary>
-    protected virtual Task OnFactoryDisposedAsync() => Task.CompletedTask;
+    protected virtual string? KeyRingDirectory => null;
 
     [SetUp]
     public async Task BaseSetUp()
     {
-        // Create a new factory with isolated database for each test
-        // UseKestrel(0) is called in the constructor for dynamic port assignment
-        Factory = await CreateFactoryAsync();
+        DatabaseName = E2EFixture.GetUniqueDatabaseName();
+        await GoldenTemplates.CloneAsync(E2EFixture.BaseConnectionString, Template, DatabaseName);
+        await PrepareDatabaseAsync();
+
+        Factory = new TestWebApplicationFactory(DatabaseName, KeyRingDirectory);
 
         // Start the server explicitly (or access Services to trigger startup)
         Factory.StartServer();
@@ -82,9 +87,7 @@ public abstract class E2ETestBase
         var isFailed = testStatus == NUnit.Framework.Interfaces.TestStatus.Failed;
 
         // Only capture artifacts (screenshots, traces) when tests fail
-        var shouldCaptureArtifacts = isFailed;
-
-        if (Page != null && shouldCaptureArtifacts)
+        if (Page != null && isFailed)
         {
             try
             {
@@ -100,18 +103,10 @@ public abstract class E2ETestBase
 
                 // Save trace on failure (per article: "Capture traces, screenshots, and videos on first retry")
                 // Traces are invaluable for debugging - show timeline, DOM snapshots, network calls
-                if (isFailed)
-                {
-                    var tracePath = Path.Combine(artifactsDir, $"{testName}_{timestamp}.zip");
-                    await Context.Tracing.StopAsync(new TracingStopOptions { Path = tracePath });
-                    TestContext.Out.WriteLine($"Trace saved: {tracePath}");
-                    TestContext.Out.WriteLine("View trace at: https://trace.playwright.dev/");
-                }
-                else
-                {
-                    // Discard trace for passing tests (don't save to disk)
-                    await Context.Tracing.StopAsync();
-                }
+                var tracePath = Path.Combine(artifactsDir, $"{testName}_{timestamp}.zip");
+                await Context.Tracing.StopAsync(new TracingStopOptions { Path = tracePath });
+                TestContext.Out.WriteLine($"Trace saved: {tracePath}");
+                TestContext.Out.WriteLine("View trace at: https://trace.playwright.dev/");
             }
             catch (Exception ex)
             {
@@ -134,8 +129,14 @@ public abstract class E2ETestBase
         // Safely close context resources (may be null if setup failed)
         // Note: Browser is shared via E2EFixture - don't close it here
         // Each step is isolated: a throwing close must never skip disposing the app or dropping the
-        // golden clone. The first failure is rethrown once everything has run.
+        // database clone. The first failure is rethrown once everything has run.
         List<Exception>? failures = null;
+        void RecordFailure(string step, Exception ex)
+        {
+            TestContext.Out.WriteLine($"Teardown step '{step}' failed: {ex.Message}");
+            (failures ??= []).Add(ex);
+        }
+
         async Task RunStepAsync(string step, Func<Task> action)
         {
             try
@@ -144,29 +145,27 @@ public abstract class E2ETestBase
             }
             catch (Exception ex)
             {
-                TestContext.Out.WriteLine($"Teardown step '{step}' failed: {ex.Message}");
-                (failures ??= []).Add(ex);
+                RecordFailure(step, ex);
             }
         }
 
         if (Page != null) await RunStepAsync("close page", () => Page.CloseAsync());
         if (Context != null) await RunStepAsync("close context", () => Context.CloseAsync());
-        if (Client != null)
-        {
-            try
-            {
-                Client.Dispose();
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Teardown step 'dispose client' failed: {ex.Message}");
-                (failures ??= []).Add(ex);
-            }
-        }
-        if (Factory != null) await RunStepAsync("dispose factory", async () => await Factory.DisposeAsync());
 
-        // Deliberately outside the null guard: runs even when CreateFactoryAsync threw
-        await RunStepAsync("drop factory resources", OnFactoryDisposedAsync);
+        // Not a RunStepAsync step: NUnit1032 only recognizes dispose calls made directly in this method
+        try
+        {
+            Client?.Dispose();
+            if (Factory != null) await Factory.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            RecordFailure("dispose client and factory", ex);
+        }
+
+        // Deliberately outside the null guard: runs even when setup threw before the factory existed.
+        // After the factory, so the app has stopped using the database.
+        await RunStepAsync("drop database", () => GoldenTemplates.DropAsync(E2EFixture.BaseConnectionString, DatabaseName));
 
         if (failures is { Count: > 0 })
         {

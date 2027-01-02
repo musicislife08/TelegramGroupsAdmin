@@ -16,7 +16,7 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Components;
 /// the full dropdown interaction experience.
 /// </remarks>
 [TestFixture]
-public class NotificationBellTests : SharedAuthenticatedTestBase
+public class NotificationBellTests : AuthenticatedTestBase
 {
     /// <summary>
     /// Locator for the notification bell button in the app bar.
@@ -76,7 +76,7 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         // Create 3 unread notifications before the first navigation
         for (var i = 1; i <= 3; i++)
         {
-            await new TestWebNotificationBuilder(SharedFactory.Services)
+            await new TestWebNotificationBuilder(Factory.Services)
                 .ForUser(user.Id)
                 .WithSubject($"Test Notification {i}")
                 .WithMessage($"This is test notification {i}")
@@ -102,7 +102,7 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         // Arrange - create user and notifications BEFORE login
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsSpamDetected("Test Chat", "spammer123")
             .AsUnread()
@@ -129,13 +129,13 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
         // Create 2 unread notifications before the first navigation
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsSpamDetected()
             .AsUnread()
             .BuildAsync();
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsMessageReported()
             .AsUnread()
@@ -169,7 +169,7 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         // Arrange - create user and notifications BEFORE login
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsSpamDetected()
             .AsUnread()
@@ -202,19 +202,19 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         // Arrange - create user and notifications BEFORE login
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsSpamDetected("Chat A", "user1")
             .AsUnread()
             .BuildAsync();
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsUserBanned("banned_guy", 5)
             .AsUnread()
             .BuildAsync();
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .AsMalwareDetected("virus.exe")
             .AsUnread()
@@ -245,19 +245,19 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
         // Create 2 unread and 1 read notification before the first navigation
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .WithSubject("Unread 1")
             .AsUnread()
             .BuildAsync();
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .WithSubject("Unread 2")
             .AsUnread()
             .BuildAsync();
 
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .WithSubject("Already Read")
             .AsRead()
@@ -286,7 +286,7 @@ public class NotificationBellTests : SharedAuthenticatedTestBase
         var user = await CreateUserAsync(PermissionLevel.Owner);
 
         // Create only read notifications before the first navigation
-        await new TestWebNotificationBuilder(SharedFactory.Services)
+        await new TestWebNotificationBuilder(Factory.Services)
             .ForUser(user.Id)
             .WithSubject("Read Notification")
             .AsRead()

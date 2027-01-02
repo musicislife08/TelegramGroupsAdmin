@@ -7,10 +7,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Authentication;
 
 /// <summary>
 /// Tests for two-factor authentication (TOTP) login flow.
-/// Uses SharedE2ETestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class TwoFactorTests : SharedE2ETestBase
+public class TwoFactorTests : E2ETestBase
 {
     private LoginPage _loginPage = null!;
     private LoginVerifyPage _verifyPage = null!;
@@ -26,7 +25,7 @@ public class TwoFactorTests : SharedE2ETestBase
     public async Task Login_WithTotpEnabled_RequiresSecondFactor()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("totp"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -47,7 +46,7 @@ public class TwoFactorTests : SharedE2ETestBase
     public async Task Login_WithValidTotpCode_RedirectsToHome()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("totp-valid"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -73,7 +72,7 @@ public class TwoFactorTests : SharedE2ETestBase
     public async Task Login_WithInvalidTotpCode_ShowsError()
     {
         // Arrange - create user with TOTP enabled
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("totp-invalid"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -98,7 +97,7 @@ public class TwoFactorTests : SharedE2ETestBase
     public async Task Login_WithoutTotp_SkipsVerification()
     {
         // Arrange - create user WITHOUT TOTP (regular login)
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("no-totp"))
             .WithStandardPassword()
             .WithEmailVerified()

@@ -11,10 +11,9 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Authentication;
 /// Tests for TOTP setup flow during first login.
 /// When a user has TotpEnabled=true but no secret configured,
 /// they are redirected to /login/setup-2fa after password login.
-/// Uses SharedE2ETestBase for faster test execution with shared factory.
 /// </summary>
 [TestFixture]
-public class TotpSetupTests : SharedE2ETestBase
+public class TotpSetupTests : E2ETestBase
 {
     private LoginPage _loginPage = null!;
     private TotpSetupPage _setupPage = null!;
@@ -30,7 +29,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task Login_WithTotpSetupRequired_RedirectsToSetupPage()
     {
         // Arrange - create user requiring TOTP setup (enabled but no secret)
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("totp-setup"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -51,7 +50,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_DisplaysQrCode()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("qr-display"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -75,7 +74,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_DisplaysManualEntryKey()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("manual-key"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -99,7 +98,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_WithValidCode_ShowsRecoveryCodes()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("valid-setup"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -141,7 +140,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_RecoveryCodesConfirmation_RequiredToComplete()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("confirm-required"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -184,7 +183,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_CompleteFlow_RedirectsToHomeAfterConfirmation()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("complete-flow"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -218,7 +217,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_WithInvalidCode_ShowsError()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("invalid-setup"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -243,7 +242,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_PageTitle_ShowsCorrectHeading()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("page-title"))
             .WithStandardPassword()
             .WithEmailVerified()
@@ -264,7 +263,7 @@ public class TotpSetupTests : SharedE2ETestBase
     public async Task TotpSetup_SetupStepsVisible()
     {
         // Arrange - create user requiring TOTP setup
-        var user = await new TestUserBuilder(SharedFactory.Services)
+        var user = await new TestUserBuilder(Factory.Services)
             .WithEmail(TestCredentials.GenerateEmail("steps-visible"))
             .WithStandardPassword()
             .WithEmailVerified()

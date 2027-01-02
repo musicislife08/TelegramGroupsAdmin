@@ -12,7 +12,7 @@ namespace TelegramGroupsAdmin.E2ETests.Tests.Settings;
 /// - Duplicate detection cleanup on dismiss
 /// </summary>
 [TestFixture]
-public class BanCelebrationSettingsTests : SharedAuthenticatedTestBase
+public class BanCelebrationSettingsTests : AuthenticatedTestBase
 {
     private BanCelebrationSettingsPage _page = null!;
 
