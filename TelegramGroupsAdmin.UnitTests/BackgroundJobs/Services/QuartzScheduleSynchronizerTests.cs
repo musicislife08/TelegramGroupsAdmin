@@ -1,9 +1,13 @@
+using HumanCron;
 using HumanCron.Quartz.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
+using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
@@ -11,11 +15,14 @@ namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Services;
 
 /// <summary>
 /// Orphan cleanup of queued on-demand jobs: they are removed only when their job class no longer
-/// exists. Any other failure to load them keeps them.
+/// exists. Any other failure to load them keeps them. Also the retry policy that scheduled
+/// triggers get, run on a real scheduler with an in-memory store.
 /// </summary>
 [TestFixture]
 public class QuartzScheduleSynchronizerTests
 {
+    private const string Schedule = "every week on sunday at 3am";
+
     private static readonly JobKey QueuedKey = new("Gone_1", "AdHoc");
 
     private IScheduler _scheduler = null!;
@@ -92,6 +99,49 @@ public class QuartzScheduleSynchronizerTests
         await _scheduler.DidNotReceive().DeleteJob(Arg.Any<JobKey>(), Arg.Any<CancellationToken>());
     }
 
+    [TestCase(BackgroundJobNames.BlocklistSync, 3)]
+    [TestCase(BackgroundJobNames.DataCleanup, 0)]
+    public async Task SyncAsync_NewTrigger_GetsTheJobsPolicy(string jobName, int expectedRetries)
+    {
+        await using var factory = await CreateSchedulerWithJobAsync(jobName);
+        var scheduler = await factory.GetScheduler();
+
+        await CreateSynchronizerFor(jobName).SyncAsync(scheduler, CancellationToken.None);
+
+        // RetryPolicy.None is the one policy without attempts; no policy at all would be null.
+        var trigger = await scheduler.GetTrigger(ScheduledTriggerKey(jobName));
+        Assert.That(trigger?.RetryPolicy?.MaxAttempts, Is.EqualTo(expectedRetries));
+    }
+
+    [Test]
+    public async Task SyncAsync_StoredTriggerWithSameSchedule_GetsThePolicyAndKeepsItsNextRun()
+    {
+        const string jobName = BackgroundJobNames.BlocklistSync;
+        await using var factory = await CreateSchedulerWithJobAsync(jobName);
+        var scheduler = await factory.GetScheduler();
+
+        // Starts later than the schedule's first run, so a recreated trigger would run earlier.
+        await scheduler.ScheduleJob(TriggerBuilder.Create()
+            .WithIdentity(ScheduledTriggerKey(jobName))
+            .ForJob(jobName)
+            .StartAt(DateTimeOffset.UtcNow.AddDays(30))
+            .WithCronSchedule("0 0 3 ? * SUN", cron => cron.WithMisfireInstruction(CronTriggerMisfireInstruction.DoNothing))
+            .UsingJobData("NaturalLanguageSchedule", Schedule)
+            .Build());
+        var stored = await scheduler.GetTrigger(ScheduledTriggerKey(jobName));
+
+        await CreateSynchronizerFor(jobName).SyncAsync(scheduler, CancellationToken.None);
+
+        var synced = await scheduler.GetTrigger(ScheduledTriggerKey(jobName));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stored!.RetryPolicy, Is.Null);
+            Assert.That(synced!.RetryPolicy?.MaxAttempts, Is.EqualTo(3));
+            Assert.That(synced.NextFireTimeUtc, Is.EqualTo(stored.NextFireTimeUtc));
+            Assert.That(synced.MisfireInstructionCode, Is.EqualTo(stored.MisfireInstructionCode));
+        }
+    }
+
     private void AssertRemovalLogged(string jobName, string reason)
     {
         var warning = _logger.Entries.Single(e => e.Level == LogLevel.Warning);
@@ -108,4 +158,44 @@ public class QuartzScheduleSynchronizerTests
         _scheduler
             .GetJobDetail(QueuedKey, Arg.Any<CancellationToken>())
             .Returns(JobBuilder.Create().OfType((JobType)storedClassName).WithIdentity(QueuedKey).Build());
+
+    private static TriggerKey ScheduledTriggerKey(string jobName) => new($"{jobName}_Trigger", "ScheduledJobs");
+
+    private static async Task<StandaloneSchedulerFactory> CreateSchedulerWithJobAsync(string jobName)
+    {
+        var factory = QuartzSchedulerBuilder.Create(q => q.UseInMemoryStore()).Build();
+        var scheduler = await factory.GetScheduler();
+        await scheduler.AddJob(JobBuilder.Create<NoOpJob>().WithIdentity(jobName).StoreDurably().Build());
+        return factory;
+    }
+
+    private static QuartzScheduleSynchronizer CreateSynchronizerFor(string jobName)
+    {
+        var jobConfigService = Substitute.For<IBackgroundJobConfigService>();
+        jobConfigService
+            .GetAllJobsAsync(Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, BackgroundJobConfig>
+            {
+                [jobName] = new()
+                {
+                    JobName = jobName,
+                    DisplayName = jobName,
+                    Description = "",
+                    Enabled = true,
+                    Schedule = Schedule
+                }
+            });
+
+        using var provider = new ServiceCollection().AddHumanCron().BuildServiceProvider();
+        return new QuartzScheduleSynchronizer(
+            NullLogger<QuartzScheduleSynchronizer>.Instance,
+            jobConfigService,
+            provider.GetRequiredService<IQuartzScheduleConverter>());
+    }
+
+    private sealed class NoOpJob : IJob
+    {
+        public ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+    }
 }

@@ -8,6 +8,7 @@ using NSubstitute;
 using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Extensions;
 using TelegramGroupsAdmin.BackgroundJobs.Jobs;
+using TelegramGroupsAdmin.BackgroundJobs.Listeners;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.JobPayloads;
@@ -156,7 +157,23 @@ public class QuartzUpgradeMigrationTests
 
         // A recreated trigger would run next Sunday instead.
         var trigger = await scheduler.GetTrigger(CronTriggerKey);
-        Assert.That(trigger?.NextFireTimeUtc, Is.EqualTo(NextCronRun));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(trigger?.NextFireTimeUtc, Is.EqualTo(NextCronRun));
+            Assert.That(trigger?.RetryPolicy?.MaxAttempts, Is.EqualTo(3));
+        }
+    }
+
+    // Here because the app's scheduler checks its tables before it is handed out.
+    [Test]
+    public async Task Upgrade_SchedulerReportsExhaustedRetries()
+    {
+        await UpgradeAsync();
+
+        await using var provider = BuildAppScheduler(new TaskCompletionSource<UnbanIntent>());
+        var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
+
+        Assert.That(scheduler.ListenerManager.GetTriggerListeners(), Has.Some.InstanceOf<RetriesExhaustedListener>());
     }
 
     [TestCase("TempbanExpiryJob", true)]

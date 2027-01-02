@@ -13,6 +13,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Replaces fire-and-forget Task.Run in WelcomeService (C1 critical issue)
 /// Phase 4.4: Welcome system
 /// </summary>
+[RetryPolicy(3, "00:00:10", 2)]
 public class DeleteMessageJob(
     ILogger<DeleteMessageJob> logger,
     IBotMessageService messageService,

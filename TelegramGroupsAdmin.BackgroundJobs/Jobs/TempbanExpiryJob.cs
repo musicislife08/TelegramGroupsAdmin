@@ -17,6 +17,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Calls UnbanChatMember() across all managed chats to allow invite link rejoining
 /// Phase 4.6: Tempban with auto-unrestrict
 /// </summary>
+[RetryPolicy(5, "00:01:00", 2)]
 public class TempbanExpiryJob(
     ILogger<TempbanExpiryJob> logger,
     IBotModerationService moderationService,

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Jobs;
+using TelegramGroupsAdmin.BackgroundJobs.Listeners;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.BackgroundJobs.Services.Backup;
@@ -59,6 +60,8 @@ public static class ServiceCollectionExtensions
                 store.UsePostgres(postgres => postgres.ConnectionString = connectionString!);
                 store.ConfigureStore(options => options.TablePrefix = "quartz.qrtz_"); // Use quartz schema
             });
+
+            q.AddTriggerListener<RetriesExhaustedListener>();
 
             // Register all jobs
             RegisterJobs(q);

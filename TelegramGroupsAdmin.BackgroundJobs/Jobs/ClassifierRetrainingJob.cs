@@ -39,14 +39,12 @@ public class ClassifierRetrainingJob(
 
             if (!overallSuccess)
             {
-                logger.LogWarning(
-                    "Classifier retraining completed with partial failures — SDCA: {SdcaSuccess}, Bayes: {BayesSuccess}",
-                    sdcaSuccess, bayesSuccess);
+                // Each failure is already logged with its exception.
+                throw new InvalidOperationException(
+                    $"Classifier retraining did not finish (SDCA succeeded: {sdcaSuccess}, Bayes succeeded: {bayesSuccess})");
             }
-            else
-            {
-                logger.LogInformation("Classifier retraining completed successfully (SDCA + Bayes)");
-            }
+
+            logger.LogInformation("Classifier retraining completed successfully (SDCA + Bayes)");
         }
         finally
         {

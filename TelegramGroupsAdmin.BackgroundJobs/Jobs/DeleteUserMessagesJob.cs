@@ -15,6 +15,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Phase 4.23: Cross-chat ban message cleanup
 /// Respects Telegram's 48-hour deletion window and rate limits
 /// </summary>
+[RetryPolicy(3, "00:00:10", 2)]
 public class DeleteUserMessagesJob(
     ILogger<DeleteUserMessagesJob> logger,
     IBotMessageService messageService,

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Quartz;
 using System.Text.Json;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
+using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Services;
 
@@ -44,6 +46,7 @@ public class JobTriggerService(
             .ForJob(jobKey)
             .StartNow() // Fire immediately
             .UsingJobData(jobData)
+            .WithRetryPolicy(RetryPolicyFactory.Create(JobRetryDefaults.For(jobName)))
             .WithDescription($"Manual trigger for {jobName}")
             .Build();
 

@@ -1,6 +1,8 @@
 using HumanCron.Quartz.Abstractions;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
+using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
 
@@ -206,6 +208,7 @@ public class QuartzScheduleSynchronizer(
             return;
         }
 
+        var retryPolicy = RetryPolicyFactory.Create(JobRetryDefaults.For(config.JobName));
         var existingTrigger = await scheduler.GetTrigger(triggerKey, cancellationToken);
 
         if (existingTrigger != null)
@@ -213,8 +216,11 @@ public class QuartzScheduleSynchronizer(
             if (existingTrigger.JobDataMap.TryGetString("NaturalLanguageSchedule", out var existingSchedule) &&
                 existingSchedule == config.Schedule)
             {
+                // Changes only the retry policy. Recreating the trigger would lose its next run time.
+                await scheduler.UpdateTriggerDetails(
+                    triggerKey, new TriggerDetailsUpdate().WithRetryPolicy(retryPolicy), cancellationToken);
                 logger.LogDebug(
-                    "Trigger for {JobName} already exists with same schedule '{Schedule}', skipping",
+                    "Trigger for {JobName} already exists with same schedule '{Schedule}', updated its retry policy only",
                     config.JobName,
                     config.Schedule);
                 return;
@@ -233,6 +239,7 @@ public class QuartzScheduleSynchronizer(
             .ForJob(jobKey)
             .WithDescription($"Scheduled trigger for {config.DisplayName}")
             .UsingJobData("NaturalLanguageSchedule", config.Schedule) // persisted so the next sync can detect schedule changes
+            .WithRetryPolicy(retryPolicy)
             .Build();
 
         await scheduler.ScheduleJob(trigger, cancellationToken: cancellationToken);

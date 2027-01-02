@@ -22,6 +22,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Provides persistence, retry logic, and proper error handling (replaces fire-and-forget)
 /// Phase 4.10: Computes and stores pHash (8 bytes) for fast impersonation detection lookups
 /// </summary>
+[RetryPolicy(3, "00:00:10", 2)]
 public class FetchUserPhotoJob(
     ILogger<FetchUserPhotoJob> logger,
     TelegramPhotoService photoService,
