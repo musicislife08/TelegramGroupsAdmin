@@ -3,11 +3,14 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Listeners;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.JobPayloads;
+using TelegramGroupsAdmin.Core.Models;
+using TelegramGroupsAdmin.Core.Models.BackgroundJobSettings;
 using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Services;
@@ -27,6 +30,7 @@ public class JobRetryTests
     private CapturingLogger<RetriesExhaustedListener> _logger = null!;
     private PayloadsSeen _payloadsSeen = null!;
     private FinalRunListener _finalRun = null!;
+    private IBackgroundJobConfigService _jobConfigService = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -34,6 +38,7 @@ public class JobRetryTests
         _logger = new CapturingLogger<RetriesExhaustedListener>();
         _payloadsSeen = new PayloadsSeen();
         _finalRun = new FinalRunListener();
+        _jobConfigService = Substitute.For<IBackgroundJobConfigService>();
 
         var services = new ServiceCollection()
             .AddLogging()
@@ -91,11 +96,34 @@ public class JobRetryTests
 
     [TestCase(BackgroundJobNames.BlocklistSync, 3)]
     [TestCase(BackgroundJobNames.DatabaseMaintenance, 0)]
-    public async Task TriggerNowAsync_UsesTheJobsPolicy(string jobName, int expectedRetries)
+    public async Task TriggerNowAsync_ScheduledJobWithoutAStoredSetting_UsesItsDefault(
+        string jobName, int expectedRetries)
     {
+        GivenStoredConfig(jobName, retry: null);
+
         var trigger = await TriggerNowAsync<AlwaysFailingJob>(jobName, new { });
 
         Assert.That(trigger.RetryPolicy?.MaxAttempts, Is.EqualTo(expectedRetries));
+    }
+
+    [Test]
+    public async Task TriggerNowAsync_ScheduledJob_UsesItsStoredSetting()
+    {
+        GivenStoredConfig(
+            BackgroundJobNames.DatabaseMaintenance, new JobRetrySettings { Enabled = true, MaxRetries = 7 });
+
+        var trigger = await TriggerNowAsync<AlwaysFailingJob>(BackgroundJobNames.DatabaseMaintenance, new { });
+
+        Assert.That(trigger.RetryPolicy?.MaxAttempts, Is.EqualTo(7));
+    }
+
+    // A policy on the trigger, even one without retries, would replace the one the job's class declares.
+    [Test]
+    public async Task TriggerNowAsync_JobWithoutAStoredConfig_LeavesRetriesToTheJobClass()
+    {
+        var trigger = await TriggerNowAsync<AlwaysFailingJob>(BackgroundJobNames.DeleteMessage, new { });
+
+        Assert.That(trigger.RetryPolicy, Is.Null);
     }
 
     [Test]
@@ -135,11 +163,25 @@ public class JobRetryTests
         await _scheduler.AddJob(JobBuilder.Create<TJob>().WithIdentity(jobKey).StoreDurably().Build());
 
         var service = new JobTriggerService(
-            NullLogger<JobTriggerService>.Instance, _provider.GetRequiredService<ISchedulerFactory>());
+            NullLogger<JobTriggerService>.Instance,
+            _provider.GetRequiredService<ISchedulerFactory>(),
+            _jobConfigService);
         await service.TriggerNowAsync(jobName, payload);
 
         return (await _scheduler.GetTriggersOfJob(jobKey)).Single();
     }
+
+    private void GivenStoredConfig(string jobName, JobRetrySettings? retry) =>
+        _jobConfigService
+            .GetJobConfigAsync(jobName, Arg.Any<CancellationToken>())
+            .Returns(new BackgroundJobConfig
+            {
+                JobName = jobName,
+                DisplayName = jobName,
+                Description = "",
+                Schedule = "every day",
+                Retry = retry
+            });
 
     /// <summary>The payload of every run so far, in order; null for a run without one.</summary>
     private sealed class PayloadsSeen : ConcurrentQueue<string?>;

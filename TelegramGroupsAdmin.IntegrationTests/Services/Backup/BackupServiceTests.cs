@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HumanCron.Quartz.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +12,9 @@ using Microsoft.IO;
 using NSubstitute;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.ReplyMarkups;
+using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.BackgroundJobs.Services.Backup;
+using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Core.Services;
 using TelegramGroupsAdmin.Core.Utilities;
@@ -468,6 +471,39 @@ public class BackupServiceTests
                 $"SELECT EXISTS(SELECT 1 FROM username_blacklist WHERE id = {CanonicalBlacklistEntryId})");
             Assert.That(movedAfterRestore, Is.False, "Restore should wipe all existing data first");
             Assert.That(originalAfterRestore, Is.True, "Restore should bring back the backup's row");
+        }
+        finally
+        {
+            File.Delete(backupPath);
+        }
+    }
+
+    [Test]
+    public async Task RestoreAsync_JobsWithoutARetrySetting_GetTheirDefaults()
+    {
+        // The canonical jobs were stored before the retry setting existed.
+        var jobConfigService = new BackgroundJobConfigService(
+            _serviceProvider!.GetRequiredService<IDbContextFactory<Data.AppDbContext>>(),
+            NullLogger<BackgroundJobConfigService>.Instance,
+            Substitute.For<IQuartzScheduleConverter>(),
+            Substitute.For<IScheduleResyncSignal>());
+        var backupPath = await ExportBackupToTempFileAsync();
+        try
+        {
+            await _backupService!.RestoreAsync(backupPath);
+
+            var restored = await jobConfigService.GetAllJobsAsync();
+            Assert.That(restored, Is.Not.Empty);
+            Assert.That(restored.Values.Select(job => job.Retry), Is.All.Null);
+
+            await jobConfigService.EnsureDefaultConfigsAsync();
+
+            var repaired = await jobConfigService.GetAllJobsAsync();
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(repaired[BackgroundJobNames.BlocklistSync].Retry?.Enabled, Is.True);
+                Assert.That(repaired[BackgroundJobNames.DataCleanup].Retry?.Enabled, Is.False);
+            }
         }
         finally
         {

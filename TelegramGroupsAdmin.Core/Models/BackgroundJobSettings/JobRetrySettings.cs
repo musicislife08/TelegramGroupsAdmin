@@ -3,7 +3,7 @@ namespace TelegramGroupsAdmin.Core.Models.BackgroundJobSettings;
 /// <summary>
 /// Whether and how a failed job runs again. Each wait is twice the previous one.
 /// </summary>
-public class JobRetrySettings
+public record JobRetrySettings
 {
     public bool Enabled { get; set; }
 

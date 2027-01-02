@@ -9,10 +9,22 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Helpers;
 public static class RetryPolicyFactory
 {
     private const double BackoffFactor = 2;
+    private const int MinRetries = 1;
+    private const int MaxRetries = 10;
+    private const int MinFirstDelaySeconds = 1;
+    private const int MaxFirstDelaySeconds = 3600;
 
+    /// <summary>
+    /// Stored values outside the allowed ranges are clamped, so they cannot stop a job from
+    /// being scheduled.
+    /// </summary>
     public static RetryPolicy Create(JobRetrySettings settings) =>
         settings.Enabled
             ? RetryPolicy.Exponential(
-                settings.MaxRetries, TimeSpan.FromSeconds(settings.FirstDelaySeconds), BackoffFactor, null)
+                Math.Clamp(settings.MaxRetries, MinRetries, MaxRetries),
+                TimeSpan.FromSeconds(
+                    Math.Clamp(settings.FirstDelaySeconds, MinFirstDelaySeconds, MaxFirstDelaySeconds)),
+                BackoffFactor,
+                null)
             : RetryPolicy.None;
 }

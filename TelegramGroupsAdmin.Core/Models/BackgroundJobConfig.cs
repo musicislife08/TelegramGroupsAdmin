@@ -51,6 +51,11 @@ public class BackgroundJobConfig
     /// </summary>
     public string? LastError { get; set; }
 
+    /// <summary>
+    /// Whether and how a failed run is retried. Null until the job's default is filled in.
+    /// </summary>
+    public JobRetrySettings? Retry { get; set; }
+
     // === Job-specific settings (only populate the relevant one per job) ===
 
     /// <summary>

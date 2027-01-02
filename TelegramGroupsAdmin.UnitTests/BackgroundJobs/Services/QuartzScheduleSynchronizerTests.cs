@@ -9,6 +9,7 @@ using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
+using TelegramGroupsAdmin.Core.Models.BackgroundJobSettings;
 using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Services;
@@ -113,6 +114,23 @@ public class QuartzScheduleSynchronizerTests
         Assert.That(trigger?.RetryPolicy?.MaxAttempts, Is.EqualTo(expectedRetries));
     }
 
+    // The second setting is outside the allowed range; the job must still be scheduled.
+    [TestCase(5, 5)]
+    [TestCase(0, 1)]
+    public async Task SyncAsync_NewTrigger_GetsTheStoredSetting(int storedRetries, int expectedRetries)
+    {
+        const string jobName = BackgroundJobNames.DataCleanup;
+        await using var factory = await CreateSchedulerWithJobAsync(jobName);
+        var scheduler = await factory.GetScheduler();
+        var synchronizer = CreateSynchronizerFor(
+            jobName, new JobRetrySettings { Enabled = true, MaxRetries = storedRetries });
+
+        await synchronizer.SyncAsync(scheduler, CancellationToken.None);
+
+        var trigger = await scheduler.GetTrigger(ScheduledTriggerKey(jobName));
+        Assert.That(trigger?.RetryPolicy?.MaxAttempts, Is.EqualTo(expectedRetries));
+    }
+
     [Test]
     public async Task SyncAsync_StoredTriggerWithSameSchedule_GetsThePolicyAndKeepsItsNextRun()
     {
@@ -169,7 +187,7 @@ public class QuartzScheduleSynchronizerTests
         return factory;
     }
 
-    private static QuartzScheduleSynchronizer CreateSynchronizerFor(string jobName)
+    private static QuartzScheduleSynchronizer CreateSynchronizerFor(string jobName, JobRetrySettings? retry = null)
     {
         var jobConfigService = Substitute.For<IBackgroundJobConfigService>();
         jobConfigService
@@ -182,7 +200,8 @@ public class QuartzScheduleSynchronizerTests
                     DisplayName = jobName,
                     Description = "",
                     Enabled = true,
-                    Schedule = Schedule
+                    Schedule = Schedule,
+                    Retry = retry
                 }
             });
 

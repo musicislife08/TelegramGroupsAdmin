@@ -208,7 +208,7 @@ public class QuartzScheduleSynchronizer(
             return;
         }
 
-        var retryPolicy = RetryPolicyFactory.Create(JobRetryDefaults.For(config.JobName));
+        var retryPolicy = RetryPolicyFactory.Create(config.Retry ?? JobRetryDefaults.For(config.JobName));
         var existingTrigger = await scheduler.GetTrigger(triggerKey, cancellationToken);
 
         if (existingTrigger != null)

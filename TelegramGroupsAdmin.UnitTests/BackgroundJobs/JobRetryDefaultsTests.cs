@@ -105,6 +105,25 @@ public class JobRetryDefaultsTests
         }
     }
 
+    [TestCase(0, 0, 1, 1)]
+    [TestCase(-5, -5, 1, 1)]
+    [TestCase(11, 3601, 10, 3600)]
+    [TestCase(int.MaxValue, int.MaxValue, 10, 3600)]
+    [TestCase(1, 1, 1, 1)]
+    [TestCase(10, 3600, 10, 3600)]
+    public void Create_ValuesOutsideTheAllowedRange_AreClamped(
+        int maxRetries, int firstDelaySeconds, int expectedRetries, int expectedDelaySeconds)
+    {
+        var policy = RetryPolicyFactory.Create(
+            new JobRetrySettings { Enabled = true, MaxRetries = maxRetries, FirstDelaySeconds = firstDelaySeconds });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(policy.MaxAttempts, Is.EqualTo(expectedRetries));
+            Assert.That(policy.DelayFor(1), Is.EqualTo(TimeSpan.FromSeconds(expectedDelaySeconds)));
+        }
+    }
+
     [Test]
     public void Create_RetriesOff_ReturnsNone() =>
         Assert.That(RetryPolicyFactory.Create(new JobRetrySettings { Enabled = false }), Is.EqualTo(RetryPolicy.None));
