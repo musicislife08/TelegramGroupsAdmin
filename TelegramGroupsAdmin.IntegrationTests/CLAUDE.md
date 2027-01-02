@@ -8,6 +8,7 @@ The binding rule set lives in `.claude/rules/integration-test-data.md` and is in
 
 - A test asserts its logic against canonical rows. **Never seed a precondition** — no SUT write method (`ObserveAsync`, `SetBanStatusAsync`, `TrustUserAsync`, …) as setup, no `ctx.<Table>.Add`, no raw `INSERT`. A SUT write appears only when that write **is** the assertion subject.
 - Canonical lacks a shape? **Do not add rows.** Find a canonical row no test or doc references and flag-edit it in place; keep the story plausible; pin it in `TelegramGroupsAdmin.Testing.Golden/GoldenDatasetConstants.cs`; add a Part 2 recipe marked "(canonical edit <date>)"; guard the precondition in the test by reading the row back.
+- **Exception:** when putting the shape in canonical would not work correctly or well, set it up in the test with raw SQL or `AppDbContext`, never app logic, and say why in a `TEST-DATA RULE EXCEPTION:` comment.
 - Read expected counts/names at runtime, never hard-code them.
 - Hit an infrastructure problem (template build, FK, sequence, missing shape)? Escalate — never change the assertion to make it pass.
 
