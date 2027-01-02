@@ -150,16 +150,23 @@ public class BotBanHandler : IBotBanHandler
 
         try
         {
+            // The only cancellation check: from here on the ban is carried through
+            cancellationToken.ThrowIfCancellationRequested();
+
             var expiresAt = DateTimeOffset.UtcNow.Add(duration);
 
             // Ban globally (permanent in Telegram, lifted by background job)
             var apiClient = await _botClientFactory.GetApiClientAsync();
             var healthyChats = _chatService.GetHealthyChatIdentities();
 
+            // Update source of truth: is_banned column with expiry. Stored before anyone is banned, so a
+            // shutdown or crash at any later point leaves a record that startup recovery can find.
+            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, CancellationToken.None);
+
             var successCount = 0;
             var failCount = 0;
 
-            await Parallel.ForEachAsync(healthyChats, cancellationToken, async (chat, ct) =>
+            await Parallel.ForEachAsync(healthyChats, CancellationToken.None, async (chat, ct) =>
             {
                 try
                 {
@@ -179,33 +186,39 @@ public class BotBanHandler : IBotBanHandler
                 }
             });
 
-            // Update source of truth: is_banned column with expiry
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, cancellationToken);
-
             // Schedule automatic unban via Quartz.NET
-            var payload = new TempbanExpiryJobPayload(
-                User: user,
-                Reason: reason ?? "Temporary ban",
-                ExpiresAt: expiresAt);
+            try
+            {
+                var payload = new TempbanExpiryJobPayload(
+                    User: user,
+                    Reason: reason ?? "Temporary ban",
+                    ExpiresAt: expiresAt);
 
-            // Rounded up: a job that fires early would find the ban still running
-            var delaySeconds = (int)Math.Ceiling((expiresAt - DateTimeOffset.UtcNow).TotalSeconds);
-            var expiryKey = TempbanExpiry(user.Id);
+                // Rounded up: a job that fires early would find the ban still running
+                var delaySeconds = (int)Math.Ceiling((expiresAt - DateTimeOffset.UtcNow).TotalSeconds);
+                var expiryKey = TempbanExpiry(user.Id);
 
-            // The ban is stored, so its expiry must be queued even if the caller gives up now.
-            // The scheduler skips a key that is already queued, so an earlier ban's job goes first.
-            await _jobScheduler.CancelJobAsync(expiryKey, CancellationToken.None);
-            var jobId = await _jobScheduler.ScheduleJobAsync(
-                "TempbanExpiry",
-                payload,
-                delaySeconds: delaySeconds,
-                deduplicationKey: expiryKey,
-                CancellationToken.None);
+                // The scheduler skips a key that is already queued, so an earlier ban's job goes first
+                await _jobScheduler.CancelJobAsync(expiryKey, CancellationToken.None);
+                var jobId = await _jobScheduler.ScheduleJobAsync(
+                    "TempbanExpiry",
+                    payload,
+                    delaySeconds: delaySeconds,
+                    deduplicationKey: expiryKey,
+                    CancellationToken.None);
 
-            _logger.LogInformation(
-                "Temp ban completed for {User}: {Success} succeeded, {Failed} failed. " +
-                "Expires at {ExpiresAt} (JobId: {JobId})",
-                user.ToLogInfo(), successCount, failCount, expiresAt, jobId);
+                _logger.LogInformation(
+                    "Temp ban completed for {User}: {Success} succeeded, {Failed} failed. " +
+                    "Expires at {ExpiresAt} (JobId: {JobId})",
+                    user.ToLogInfo(), successCount, failCount, expiresAt, jobId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Temp ban of {User} stands and its end date {ExpiresAt} is stored, but queueing the expiry " +
+                    "failed; it is queued at the next bot start",
+                    user.ToLogDebug(), expiresAt);
+            }
 
             return TempBanResult.Succeeded(successCount, expiresAt, failCount);
         }

@@ -290,7 +290,9 @@ public class BanHandlerTests
     {
         // The scheduler skips a key that is already queued, so the old expiry has to go first
         const long userId = 12345L;
-        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+        // One chat: bans in several chats run in parallel, so their order is not fixed
+        var chat = TestChatIds[0];
+        _mockBotChatService.GetHealthyChatIdentities().Returns([chat]);
 
         var result = await _handler.TempBanAsync(
             UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromDays(7), "Again");
@@ -298,6 +300,10 @@ public class BanHandlerTests
         Assert.That(result.Success, Is.True);
         Received.InOrder(() =>
         {
+            // The end date is stored before anyone is banned, so startup recovery can always find it
+            _mockUserRepository.SetBanStatusAsync(userId, true, result.ExpiresAt, Arg.Any<CancellationToken>());
+            _mockApiClient.BanChatMemberAsync(
+                chat.Id, userId, Arg.Any<DateTime?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
             _mockJobScheduler.CancelJobAsync($"TempbanExpiry_{userId}", Arg.Any<CancellationToken>());
             _mockJobScheduler.ScheduleJobAsync(
                 "TempbanExpiry",
@@ -328,6 +334,96 @@ public class BanHandlerTests
             Arg.Any<int>(),
             $"TempbanExpiry_{userId}",
             Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
+    }
+
+    [Test]
+    public async Task TempBanAsync_CallerCancelsWhileBanning_StoresTheEndDateAndQueuesTheExpiry()
+    {
+        const long userId = 12345L;
+        using var cancellation = new CancellationTokenSource();
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+        _mockApiClient
+            .BanChatMemberAsync(
+                Arg.Any<long>(), userId, Arg.Any<DateTime?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(_ => cancellation.CancelAsync());
+
+        var result = await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromHours(1), "Test",
+            cancellationToken: cancellation.Token);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.ChatsAffected, Is.EqualTo(TestChatIds.Count));
+        }
+        await _mockUserRepository.Received(1).SetBanStatusAsync(
+            userId, true, result.ExpiresAt, Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
+        await _mockJobScheduler.Received(1).ScheduleJobAsync(
+            "TempbanExpiry",
+            Arg.Any<TempbanExpiryJobPayload>(),
+            Arg.Any<int>(),
+            $"TempbanExpiry_{userId}",
+            Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
+    }
+
+    [Test]
+    public async Task TempBanAsync_AlreadyCancelled_DoesNothing()
+    {
+        const long userId = 12345L;
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+
+        var result = await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromHours(1), "Test",
+            cancellationToken: cancellation.Token);
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(_mockUserRepository.ReceivedCalls(), Is.Empty);
+        Assert.That(_mockApiClient.ReceivedCalls(), Is.Empty);
+        Assert.That(_mockJobScheduler.ReceivedCalls(), Is.Empty);
+    }
+
+    [Test]
+    public async Task TempBanAsync_StoringTheEndDateFails_BansNobody()
+    {
+        const long userId = 12345L;
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+        _mockUserRepository
+            .SetBanStatusAsync(userId, true, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
+
+        var result = await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromHours(1), "Test");
+
+        Assert.That(result.Success, Is.False);
+        Assert.That(_mockApiClient.ReceivedCalls(), Is.Empty);
+        Assert.That(_mockJobScheduler.ReceivedCalls(), Is.Empty);
+    }
+
+    [Test]
+    public async Task TempBanAsync_SchedulerFails_TheBanStands()
+    {
+        // The end date is stored, so startup recovery queues the missing expiry
+        const long userId = 12345L;
+        _mockBotChatService.GetHealthyChatIdentities().Returns(TestChatIds);
+        _mockJobScheduler.ScheduleJobAsync(
+                Arg.Any<string>(),
+                Arg.Any<TempbanExpiryJobPayload>(),
+                Arg.Any<int>(),
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("scheduler unavailable"));
+
+        var result = await _handler.TempBanAsync(
+            UserIdentity.ForTest(userId), Actor.FromSystem("test"), TimeSpan.FromHours(1), "Test");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.ChatsAffected, Is.EqualTo(TestChatIds.Count));
+            Assert.That(result.ChatsFailed, Is.Zero);
+        }
     }
 
     [Test]
