@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Core.JobPayloads;
@@ -13,7 +14,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Replaces fire-and-forget Task.Run in WelcomeService (C1 critical issue)
 /// Phase 4.4: Welcome system
 /// </summary>
-[RetryPolicy(3, "00:00:10", 2)]
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class DeleteMessageJob(
     ILogger<DeleteMessageJob> logger,
     IBotMessageService messageService,

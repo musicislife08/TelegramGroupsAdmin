@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Core.JobPayloads;
@@ -15,7 +16,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Phase 4.23: Cross-chat ban message cleanup
 /// Respects Telegram's 48-hour deletion window and rate limits
 /// </summary>
-[RetryPolicy(3, "00:00:10", 2)]
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class DeleteUserMessagesJob(
     ILogger<DeleteUserMessagesJob> logger,
     IBotMessageService messageService,

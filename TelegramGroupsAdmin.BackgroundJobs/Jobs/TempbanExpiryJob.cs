@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Core.JobPayloads;
@@ -17,7 +18,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Calls UnbanChatMember() across all managed chats to allow invite link rejoining
 /// Phase 4.6: Tempban with auto-unrestrict
 /// </summary>
-[RetryPolicy(5, "00:01:00", 2)]
+[RetryPolicy(JobRetryDefaults.TempbanExpiryRetries, JobRetryDefaults.TempbanExpiryFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class TempbanExpiryJob(
     ILogger<TempbanExpiryJob> logger,
     IBotModerationService moderationService,

@@ -28,7 +28,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Provides persistence, retry logic for transient failures (ClamAV restart, VT rate limit)
 /// If infected: Deletes message, DMs user (or fallback to chat reply), logs to audit
 /// </summary>
-[RetryPolicy(3, "00:00:10", 2)]
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class FileScanJob(
     ILogger<FileScanJob> logger,
     IBotMediaService mediaService,
