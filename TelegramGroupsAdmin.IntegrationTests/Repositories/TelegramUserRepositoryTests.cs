@@ -475,6 +475,59 @@ public class TelegramUserRepositoryTests
     }
 
     [Test]
+    public async Task GetTempBanExpiryAsync_ExpiredTempBan_ReturnsTheEndDate()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.ExpiredBanUserId;
+
+        DateTimeOffset? storedExpiry;
+        await using (var ctx = await OpenContextAsync())
+        {
+            var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+            Assert.That(row.IsBanned && row.BanExpiresAt < DateTimeOffset.UtcNow, Is.True,
+                "canonical anchor must be is_banned=true with an expired ban_expires_at");
+            storedExpiry = row.BanExpiresAt;
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.EqualTo(storedExpiry));
+    }
+
+    [Test]
+    public async Task GetTempBanExpiryAsync_UserNotBanned_ReturnsNull()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.UntrustedActiveMemberId;
+
+        await using (var ctx = await OpenContextAsync())
+        {
+            var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+            Assert.That(row.IsBanned, Is.False, "canonical anchor must be is_banned=false");
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.Null);
+    }
+
+    [Test]
+    public async Task GetTempBanExpiryAsync_PermanentBan_ReturnsNull()
+    {
+        long userId;
+        await using (var ctx = await OpenContextAsync())
+        {
+            userId = await ctx.TelegramUsers
+                .Where(u => u.IsBanned && u.BanExpiresAt == null)
+                .OrderBy(u => u.TelegramUserId)
+                .Select(u => u.TelegramUserId)
+                .FirstAsync();
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.Null);
+    }
+
+    [Test]
     public async Task GetPagedUsersAsync_All_ExcludesSystemUser()
     {
         var (allItems, _) = await _repository!.GetPagedUsersAsync(

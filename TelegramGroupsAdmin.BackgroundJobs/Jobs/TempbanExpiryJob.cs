@@ -4,6 +4,7 @@ using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Core.JobPayloads;
+using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.Telegram.Services.Bot;
 using TelegramGroupsAdmin.Telegram.Services.Identity;
 using TelegramGroupsAdmin.Telegram.Services.Moderation;
@@ -20,8 +21,13 @@ public class TempbanExpiryJob(
     ILogger<TempbanExpiryJob> logger,
     IBotModerationService moderationService,
     IUserIdentityService identityService,
+    ITelegramUserRepository userRepository,
+    TimeProvider timeProvider,
     JobMetrics jobMetrics) : IJob
 {
+    // The job is scheduled in whole seconds, so it can fire slightly before the ban ends
+    private static readonly TimeSpan DueTolerance = TimeSpan.FromSeconds(5);
+
     public async Task Execute(IJobExecutionContext context)
     {
         var payload = await JobPayloadHelper.TryGetPayloadAsync<TempbanExpiryJobPayload>(context, logger);
@@ -55,6 +61,27 @@ public class TempbanExpiryJob(
 
             try
             {
+                // The ban may have been made permanent or replaced by a longer one since this job was scheduled
+                var expiresAt = await userRepository.GetTempBanExpiryAsync(payload.User.Id, cancellationToken);
+                if (expiresAt == null)
+                {
+                    logger.LogInformation(
+                        "Skipping tempban expiry for {User}: no temporary ban on record",
+                        user.DisplayName);
+                    success = true;
+                    return;
+                }
+
+                if (expiresAt > timeProvider.GetUtcNow() + DueTolerance)
+                {
+                    logger.LogInformation(
+                        "Skipping tempban expiry for {User}: the ban does not end until {ExpiresAt}",
+                        user.DisplayName,
+                        expiresAt);
+                    success = true;
+                    return;
+                }
+
                 // Unban user across all managed chats via moderation service
                 var result = await moderationService.UnbanUserAsync(
                     new UnbanIntent
@@ -62,27 +89,22 @@ public class TempbanExpiryJob(
                         User = user,
                         Executor = Core.Models.Actor.TempbanExpiry,
                         Reason = $"Tempban expired (original reason: {payload.Reason})",
-                        RestoreTrust = false
+                        RestoreTrust = false,
+                        RequireAllChats = true
                     },
                     cancellationToken);
 
-                if (result.Success)
+                if (!result.Success)
                 {
-                    logger.LogInformation(
-                        "Completed tempban expiry for {User}. Unbanned from {ChatsAffected} chats",
-                        user.DisplayName,
-                        result.ChatsAffected);
-                    success = true;
+                    throw new InvalidOperationException(
+                        $"Tempban expiry did not finish for user {user.Id}: {result.ErrorMessage}");
                 }
-                else
-                {
-                    logger.LogWarning(
-                        "Tempban expiry partially failed for {User}: {Error}",
-                        user.DisplayName,
-                        result.ErrorMessage);
-                    // Don't throw - partial success is acceptable for tempban expiry
-                    success = true;
-                }
+
+                logger.LogInformation(
+                    "Completed tempban expiry for {User}. Unbanned from {ChatsAffected} chats",
+                    user.DisplayName,
+                    result.ChatsAffected);
+                success = true;
             }
             catch (Exception ex)
             {

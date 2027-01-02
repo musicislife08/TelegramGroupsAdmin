@@ -377,7 +377,8 @@ public class BotModerationService : IBotModerationService
         UnbanIntent intent,
         CancellationToken cancellationToken = default)
     {
-        var unbanResult = await _banHandler.UnbanAsync(intent.User, intent.Executor, intent.Reason, cancellationToken);
+        var unbanResult = await _banHandler.UnbanAsync(
+            intent.User, intent.Executor, intent.Reason, intent.RequireAllChats, cancellationToken);
 
         if (!unbanResult.Success)
             return new ModerationResult { Success = false, ErrorMessage = unbanResult.ErrorMessage };

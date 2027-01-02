@@ -48,10 +48,15 @@ public interface IBotBanHandler
     /// <summary>
     /// Unban user globally across all managed chats.
     /// </summary>
+    /// <param name="requireAllChats">
+    /// When true, fail and leave the ban status unchanged if any chat could not be unbanned or there
+    /// are no healthy chats. Deleted accounts do not count as a failure.
+    /// </param>
     Task<UnbanResult> UnbanAsync(
         UserIdentity user,
         Actor executor,
         string? reason,
+        bool requireAllChats = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>

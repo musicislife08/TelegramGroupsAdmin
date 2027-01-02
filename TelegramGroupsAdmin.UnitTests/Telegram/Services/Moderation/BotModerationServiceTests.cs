@@ -735,7 +735,7 @@ public class BotModerationServiceTests
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         _mockTrustHandler.TrustAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -765,13 +765,28 @@ public class BotModerationServiceTests
     }
 
     [Test]
+    public async Task UnbanUserAsync_RequireAllChats_PassesItToTheBanHandler()
+    {
+        var user = UserIdentity.ForTest(12345L);
+        var executor = Actor.TempbanExpiry;
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
+
+        await _orchestrator.UnbanUserAsync(
+            new UnbanIntent { User = user, Executor = executor, Reason = "Tempban expired", RequireAllChats = true });
+
+        await _mockBanHandler.Received(1).UnbanAsync(
+            user, executor, "Tempban expired", requireAllChats: true, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task UnbanUserAsync_WithoutRestoreTrust_DoesNotRestoreTrust()
     {
         // Arrange
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         // Act
@@ -1266,7 +1281,7 @@ public class BotModerationServiceTests
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         _mockTrustHandler.TrustAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())

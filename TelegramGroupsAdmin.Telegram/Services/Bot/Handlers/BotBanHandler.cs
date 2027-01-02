@@ -210,6 +210,7 @@ public class BotBanHandler : IBotBanHandler
         UserIdentity user,
         Actor executor,
         string? reason,
+        bool requireAllChats = false,
         CancellationToken cancellationToken = default)
     {
         _logger.LogDebug(
@@ -224,6 +225,7 @@ public class BotBanHandler : IBotBanHandler
 
             var successCount = 0;
             var failCount = 0;
+            var deletedAccountCount = 0;
 
             await Parallel.ForEachAsync(healthyChats, cancellationToken, async (chat, ct) =>
             {
@@ -236,7 +238,7 @@ public class BotBanHandler : IBotBanHandler
                 {
                     _logger.LogDebug("Cannot unban {User} in {Chat}: user ID no longer valid (deleted account?)",
                         user.ToLogDebug(), chat.ToLogDebug());
-                    Interlocked.Increment(ref failCount);
+                    Interlocked.Increment(ref deletedAccountCount);
                 }
                 catch (Exception ex)
                 {
@@ -245,14 +247,25 @@ public class BotBanHandler : IBotBanHandler
                 }
             });
 
+            if (requireAllChats && (failCount > 0 || healthyChats.Count == 0))
+            {
+                var error = healthyChats.Count == 0
+                    ? "No healthy chats to unban in"
+                    : $"Unban failed in {failCount} of {healthyChats.Count} chats";
+                _logger.LogWarning("Keeping ban status for {User}: {Error}", user.ToLogDebug(), error);
+                return UnbanResult.Failed(error);
+            }
+
             // Update source of truth: clear is_banned flag
             await _userRepository.SetBanStatusAsync(user.Id, isBanned: false, expiresAt: null, cancellationToken);
 
+            var chatsFailed = failCount + deletedAccountCount;
+
             _logger.LogInformation(
                 "Unban completed for {User}: {Success} succeeded, {Failed} failed",
-                user.ToLogInfo(), successCount, failCount);
+                user.ToLogInfo(), successCount, chatsFailed);
 
-            return UnbanResult.Succeeded(successCount, failCount);
+            return UnbanResult.Succeeded(successCount, chatsFailed);
         }
         catch (Exception ex)
         {
