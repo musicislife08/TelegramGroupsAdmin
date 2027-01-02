@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Configuration;
@@ -22,6 +23,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Provides persistence, retry logic, and proper error handling (replaces fire-and-forget)
 /// Phase 4.10: Computes and stores pHash (8 bytes) for fast impersonation detection lookups
 /// </summary>
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class FetchUserPhotoJob(
     ILogger<FetchUserPhotoJob> logger,
     TelegramPhotoService photoService,
@@ -31,12 +33,12 @@ public class FetchUserPhotoJob(
     IOptions<AppOptions> appOptions,
     JobMetrics jobMetrics) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        var payload = await JobPayloadHelper.TryGetPayloadAsync<FetchUserPhotoPayload>(context, logger);
+        var payload = await JobPayloadHelper.TryGetPayloadAsync<FetchUserPhotoPayload>(context, logger, cancellationToken: cancellationToken);
         if (payload == null) return;
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

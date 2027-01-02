@@ -58,7 +58,7 @@ public class QuartzSchedulingSyncService(
                 {
                     break;
                 }
-                catch (SchedulerException) when (scheduler.IsShutdown)
+                catch (SchedulerException) when (IsShutDown(scheduler))
                 {
                     logger.LogInformation("QuartzSchedulingSyncService stopping: scheduler shut down during re-sync");
                     break;
@@ -69,7 +69,7 @@ public class QuartzSchedulingSyncService(
                 }
             }
         }
-        catch (SchedulerException) when (scheduler is { IsShutdown: true })
+        catch (SchedulerException) when (IsShutDown(scheduler))
         {
             // Host shutdown stopped the Quartz hosted service while the initial sync was still
             // running. That is a normal shutdown, not a startup failure, and since .NET 11 the
@@ -82,6 +82,12 @@ public class QuartzSchedulingSyncService(
             throw;
         }
     }
+
+    /// <summary>
+    /// Quartz refuses calls as soon as the shutdown begins, while running jobs still finish.
+    /// </summary>
+    private static bool IsShutDown(IScheduler? scheduler) =>
+        scheduler?.Status is SchedulerStatus.ShuttingDown or SchedulerStatus.Shutdown;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {

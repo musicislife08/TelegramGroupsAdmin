@@ -48,10 +48,21 @@ public interface IBotBanHandler
     /// <summary>
     /// Unban user globally across all managed chats.
     /// </summary>
+    /// <param name="requireAllChats">
+    /// When true, fail and leave the ban status unchanged if any chat could not be unbanned, an active
+    /// chat was missed because its health is not known, or there are no healthy chats. Deleted accounts
+    /// and basic groups, which have no ban to lift, do not count as a failure.
+    /// </param>
+    /// <param name="onlyIfBanEndsAt">
+    /// When set, clear the ban status only if it is still the temp ban with this end date. Otherwise
+    /// leave it unchanged and succeed with <see cref="UnbanResult.BanReplaced"/>.
+    /// </param>
     Task<UnbanResult> UnbanAsync(
         UserIdentity user,
         Actor executor,
         string? reason,
+        bool requireAllChats = false,
+        DateTimeOffset? onlyIfBanEndsAt = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

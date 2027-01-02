@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Quartz;
 using System.Text.Json;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
+using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Services;
 
@@ -13,7 +15,8 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Services;
 /// </summary>
 public class JobTriggerService(
     ILogger<JobTriggerService> logger,
-    ISchedulerFactory schedulerFactory) : IJobTriggerService
+    ISchedulerFactory schedulerFactory,
+    IBackgroundJobConfigService jobConfigService) : IJobTriggerService
 {
     public async Task<string> TriggerNowAsync(string jobName, object payload, CancellationToken cancellationToken = default)
     {
@@ -21,7 +24,7 @@ public class JobTriggerService(
         var jobKey = new JobKey(jobName);
 
         // Verify job exists
-        var jobExists = await scheduler.CheckExists(jobKey, cancellationToken);
+        var jobExists = await scheduler.Exists(jobKey, cancellationToken);
         if (!jobExists)
         {
             throw new InvalidOperationException($"Job '{jobName}' is not registered in Quartz scheduler");
@@ -39,15 +42,24 @@ public class JobTriggerService(
         };
 
         // Create trigger that fires immediately
-        var trigger = TriggerBuilder.Create()
+        var triggerBuilder = TriggerBuilder.Create()
             .WithIdentity(triggerKey)
             .ForJob(jobKey)
             .StartNow() // Fire immediately
             .UsingJobData(jobData)
-            .WithDescription($"Manual trigger for {jobName}")
-            .Build();
+            .WithDescription($"Manual trigger for {jobName}");
 
-        await scheduler.ScheduleJob(trigger, cancellationToken);
+        // Only scheduled jobs have a stored config. A policy on the trigger, even one without
+        // retries, would replace the one an on-demand job's class declares.
+        var config = await jobConfigService.GetJobConfigAsync(jobName, cancellationToken);
+        if (config != null)
+        {
+            triggerBuilder.WithRetryPolicy(RetryPolicyFactory.Create(config.Retry ?? JobRetryDefaults.For(jobName)));
+        }
+
+        var trigger = triggerBuilder.Build();
+
+        await scheduler.ScheduleJob(trigger, cancellationToken: cancellationToken);
 
         logger.LogInformation(
             "Triggered job {JobName} immediately with trigger {TriggerId}",

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.BackgroundJobs.Helpers;
 using TelegramGroupsAdmin.BackgroundJobs.Metrics;
 using TelegramGroupsAdmin.Core.JobPayloads;
@@ -13,6 +14,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Replaces fire-and-forget Task.Run in WelcomeService (C1 critical issue)
 /// Phase 4.4: Welcome system
 /// </summary>
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class DeleteMessageJob(
     ILogger<DeleteMessageJob> logger,
     IBotMessageService messageService,
@@ -21,12 +23,12 @@ public class DeleteMessageJob(
     /// <summary>
     /// Execute delayed message deletion (Quartz.NET entry point)
     /// </summary>
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        var payload = await JobPayloadHelper.TryGetPayloadAsync<DeleteMessagePayload>(context, logger);
+        var payload = await JobPayloadHelper.TryGetPayloadAsync<DeleteMessagePayload>(context, logger, cancellationToken: cancellationToken);
         if (payload == null) return;
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

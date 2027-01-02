@@ -34,8 +34,8 @@ public class QuartzJobScheduler : IJobScheduler
         // Deduplication: If key provided, check if job already exists
         if (!string.IsNullOrEmpty(deduplicationKey))
         {
-            var existingKey = new JobKey(deduplicationKey, "AdHoc");
-            if (await scheduler.CheckExists(existingKey, cancellationToken))
+            var existingKey = new JobKey(deduplicationKey, JobGroups.AdHoc);
+            if (await scheduler.Exists(existingKey, cancellationToken))
             {
                 _logger.LogDebug("Job {JobKey} already scheduled, skipping duplicate", deduplicationKey);
                 return deduplicationKey;
@@ -49,20 +49,20 @@ public class QuartzJobScheduler : IJobScheduler
         var payloadJson = JsonSerializer.Serialize(payload);
 
         // Create job detail with payload in JobDataMap
-        var job = JobBuilder.Create(GetJobType(jobName))
-            .WithIdentity(jobId, "AdHoc")
+        var job = JobBuilder.Create().OfType(GetJobType(jobName))
+            .WithIdentity(jobId, JobGroups.AdHoc)
             .UsingJobData(JobDataKeys.PayloadJson, payloadJson)
             .UsingJobData(JobDataKeys.PayloadType, typeof(TPayload).AssemblyQualifiedName!)
             .Build();
 
         // Create trigger with delay
         var trigger = TriggerBuilder.Create()
-            .WithIdentity($"{jobId}_trigger", "AdHoc")
+            .WithIdentity($"{jobId}_trigger", JobGroups.AdHoc)
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(delaySeconds))
             .Build();
 
         // Schedule the job
-        await scheduler.ScheduleJob(job, trigger, cancellationToken);
+        await scheduler.ScheduleJob(job, trigger, cancellationToken: cancellationToken);
 
         _logger.LogDebug("Scheduled ad-hoc job {JobName} with ID {JobId} (delay: {DelaySeconds}s)",
             jobName, jobId, delaySeconds);
@@ -74,7 +74,7 @@ public class QuartzJobScheduler : IJobScheduler
     {
         var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
 
-        var jobKey = new JobKey(jobId, "AdHoc");
+        var jobKey = new JobKey(jobId, JobGroups.AdHoc);
         var deleted = await scheduler.DeleteJob(jobKey, cancellationToken);
 
         if (deleted)

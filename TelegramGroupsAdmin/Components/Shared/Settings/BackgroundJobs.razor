@@ -1,3 +1,4 @@
+@using TelegramGroupsAdmin.BackgroundJobs.Constants
 @using TelegramGroupsAdmin.BackgroundJobs.Services
 @using TelegramGroupsAdmin.Telegram.Services.Media
 @using TelegramGroupsAdmin.Core.BackgroundJobs
@@ -141,6 +142,38 @@
                              ErrorText="@_scheduleValidationError"
                              OnBlur="ValidateSchedule" />
 
+                <!-- Retry Configuration -->
+                <MudSwitch @bind-Value="_editRetryEnabled"
+                           Label="Retry on failure"
+                           Color="Color.Primary" />
+
+                @if (_editRetryEnabled)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Each wait is twice as long as the one before. A retry that would start after the job's next scheduled run is skipped.
+                    </MudText>
+
+                    @* No Min/Max: MudNumericField silently clamps to them, and a bad value must be reported. *@
+                    <MudNumericField @bind-Value="_editMaxRetries"
+                                     Label="Retries"
+                                     Variant="Variant.Outlined"
+                                     Immediate="true"
+                                     Validation="@(new Func<int, string?>(value => IsValidMaxRetries(value) ? null : MaxRetriesRange))"
+                                     HelperText="@MaxRetriesRange" />
+
+                    <MudNumericField @bind-Value="_editFirstDelaySeconds"
+                                     Label="First wait (seconds)"
+                                     Variant="Variant.Outlined"
+                                     Immediate="true"
+                                     Validation="@(new Func<int, string?>(value => IsValidFirstDelay(value) ? null : FirstDelayRange))"
+                                     HelperText="@FirstDelayRange" />
+
+                    @if (IsValidMaxRetries(_editMaxRetries) && IsValidFirstDelay(_editFirstDelaySeconds))
+                    {
+                        <MudText Typo="Typo.body2">@DescribeWaits(_editMaxRetries, _editFirstDelaySeconds)</MudText>
+                    }
+                }
+
                 <!-- Job-Specific Settings -->
                 @if (_editingJob.JobName == BackgroundJobNames.ScheduledBackup)
                 {
@@ -243,6 +276,16 @@
     // Schedule editing state
     private string _editScheduleInterval = "1d"; // Default: daily
     private string? _scheduleValidationError;
+
+    // Retry settings (every job)
+    private bool _editRetryEnabled;
+    private int _editMaxRetries;
+    private int _editFirstDelaySeconds;
+
+    private static readonly string MaxRetriesRange =
+        $"Retries must be {JobRetrySettings.MinRetries}-{JobRetrySettings.MaxAllowedRetries}";
+    private static readonly string FirstDelayRange =
+        $"First wait must be {JobRetrySettings.MinFirstDelaySeconds}-{JobRetrySettings.MaxFirstDelaySeconds} seconds";
 
     // Database maintenance settings
     private bool _editRunVacuum = true;
@@ -355,6 +398,11 @@
         _editingJob = job;
         _editScheduleInterval = job.Schedule ?? "1d"; // Default to daily if not set
 
+        var retry = StoredRetry(job);
+        _editRetryEnabled = retry.Enabled;
+        _editMaxRetries = retry.MaxRetries;
+        _editFirstDelaySeconds = retry.FirstDelaySeconds;
+
         // Load job-specific settings from typed properties
         if (job.JobName == BackgroundJobNames.DatabaseMaintenance)
         {
@@ -379,6 +427,24 @@
         }
 
         _showConfigDialog = true;
+    }
+
+    // A job with no stored setting runs with its default, so that is what the dialog shows.
+    private static JobRetrySettings StoredRetry(BackgroundJobConfig job)
+        => job.Retry ?? JobRetryDefaults.For(job.JobName);
+
+    private static bool IsValidMaxRetries(int value)
+        => value is >= JobRetrySettings.MinRetries and <= JobRetrySettings.MaxAllowedRetries;
+
+    private static bool IsValidFirstDelay(int value)
+        => value is >= JobRetrySettings.MinFirstDelaySeconds and <= JobRetrySettings.MaxFirstDelaySeconds;
+
+    private static string DescribeWaits(int maxRetries, int firstDelaySeconds)
+    {
+        var waits = Enumerable.Range(0, maxRetries).Select(retry =>
+            TimeSpanUtilities.FormatDurationCompact(TimeSpan.FromSeconds(firstDelaySeconds * (1 << retry))));
+
+        return $"Waits {string.Join(", ", waits)}";
     }
 
     private static bool ValidateRetention(string value)
@@ -406,8 +472,24 @@
                 return;
             }
 
-            // Store natural language schedule directly
-            _editingJob.Schedule = _editScheduleInterval;
+            var retry = new JobRetrySettings
+            {
+                Enabled = _editRetryEnabled,
+                MaxRetries = _editMaxRetries,
+                FirstDelaySeconds = _editFirstDelaySeconds
+            };
+
+            if (!IsValidMaxRetries(retry.MaxRetries) || !IsValidFirstDelay(retry.FirstDelaySeconds))
+            {
+                if (retry.Enabled)
+                {
+                    Snackbar.Add($"{MaxRetriesRange}. {FirstDelayRange}.", Severity.Error);
+                    return;
+                }
+
+                // The fields are hidden while retries are off, so keep the stored numbers.
+                retry = StoredRetry(_editingJob) with { Enabled = false };
+            }
 
             // Update job-specific settings using typed properties
             if (_editingJob.JobName == BackgroundJobNames.DatabaseMaintenance)
@@ -453,6 +535,10 @@
                     NameOnlyRetryLimit = _editProfileRescanNameOnlyRetryLimit
                 };
             }
+
+            // Assigned after all validation, so a rejected save leaves the loaded job unchanged.
+            _editingJob.Schedule = _editScheduleInterval;
+            _editingJob.Retry = retry;
 
             var jobName = _editingJob.JobName;
             await JobConfigService.UpdateJobConfigAsync(jobName, _editingJob, WebUser);

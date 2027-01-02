@@ -8,6 +8,7 @@ The binding rule set lives in `.claude/rules/integration-test-data.md` and is in
 
 - A test asserts its logic against canonical rows. **Never seed a precondition** — no SUT write method (`ObserveAsync`, `SetBanStatusAsync`, `TrustUserAsync`, …) as setup, no `ctx.<Table>.Add`, no raw `INSERT`. A SUT write appears only when that write **is** the assertion subject.
 - Canonical lacks a shape? **Do not add rows.** Find a canonical row no test or doc references and flag-edit it in place; keep the story plausible; pin it in `TelegramGroupsAdmin.Testing.Golden/GoldenDatasetConstants.cs`; add a Part 2 recipe marked "(canonical edit <date>)"; guard the precondition in the test by reading the row back.
+- **Exception:** when putting the shape in canonical would not work correctly or well, set it up in the test with raw SQL or `AppDbContext`, never app logic, and say why in a `TEST-DATA RULE EXCEPTION:` comment.
 - Read expected counts/names at runtime, never hard-code them.
 - Hit an infrastructure problem (template build, FK, sequence, missing shape)? Escalate — never change the assertion to make it pass.
 
@@ -330,6 +331,7 @@ Message 211168 (Main Community, `/spam` decision dr 1490) was the snapshot's one
 #### Global config (chat_id = 0)
 - `configs.id` = `1`, `chat_id` = `0`
 - Carries the only non-NULL global `welcome_config` baseline. Encrypted JSONB columns NULL in the SQL (DataProtection injection target); `api_keys` is written post-load from `04_configs.api_keys.json` (`GoldenDatasetConstants.SystemConfig`).
+- `background_jobs_config` (canonical edit 2027-01-02): every job has a `Retry` setting. `DatabaseMaintenanceJob` has a customized one (on, 5 retries, first wait 60 s); the others have their defaults. Every job is disabled.
 - Use when: a test reads global fallback configuration or exercises the encrypted-column injection path.
 - `backup_encryption_config` deliberately keeps the legacy `Algorithm` and `Iterations` keys, which the model no longer has. Real deployments carry them until the next passphrase rotation, so the row is the anchor for tolerant-deserialization tests (`BackupEncryptionConfigStoredJsonTests`, constant `GoldenDatasetConstants.SystemConfig.GlobalChatId`). Do not strip the keys.
 

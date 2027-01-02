@@ -176,7 +176,7 @@ public class RotateBackupPassphraseJobTests
         BackupFile("a.tar.gz", BackupFileState.Encrypted);
         var held = await _fileLock.AcquireAsync();
 
-        var run = _job.Execute(Context(Payload()));
+        var run = _job.Execute(Context(Payload())).AsTask();
         await Task.Delay(100);
         Assert.That(run.IsCompleted, Is.False, "a backup is being written, so the rotation must wait");
         await _passphraseService.DidNotReceive().UpdateEncryptionConfigAsync(Arg.Any<string>());
@@ -259,7 +259,6 @@ public class RotateBackupPassphraseJobTests
     {
         var context = Substitute.For<IJobExecutionContext>();
         context.MergedJobDataMap.Returns(new JobDataMap { { JobDataKeys.PayloadJson, payloadJson } });
-        context.CancellationToken.Returns(CancellationToken.None);
         return context;
     }
 }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using HumanCron.Quartz.Abstractions;
+using TelegramGroupsAdmin.BackgroundJobs.Constants;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Extensions;
 using TelegramGroupsAdmin.Core.Models;
@@ -103,16 +104,23 @@ public class BackgroundJobConfigService : IBackgroundJobConfigService
             ? new BackgroundJobsConfig()
             : JsonSerializer.Deserialize<BackgroundJobsConfig>(configRecord.BackgroundJobsConfig, JsonOptions) ?? new BackgroundJobsConfig();
 
-        // Track if meaningful fields changed (Schedule or Enabled) - these require re-sync
+        // Track if meaningful fields changed (Schedule, Enabled or Retry) - these require re-sync
         var requiresResync = false;
         var nextRunAtChanged = false;
 
-        // Check if schedule or enabled status changed
+        // Check if schedule, enabled status or retry setting changed
         if (jobsConfig.Jobs.TryGetValue(jobName, out var existingJob))
         {
             var scheduleChanged = existingJob.Schedule != config.Schedule;
             var enabledChanged = existingJob.Enabled != config.Enabled;
             nextRunAtChanged = existingJob.NextRunAt != config.NextRunAt;
+
+            // Null means the caller loaded the config before the setting was stored, not "no retries".
+            config.Retry ??= existingJob.Retry;
+
+            // Compare what the job runs with, so that storing its default is not a change.
+            var retryChanged = (existingJob.Retry ?? JobRetryDefaults.For(jobName))
+                != (config.Retry ?? JobRetryDefaults.For(jobName));
 
             if (scheduleChanged)
             {
@@ -126,6 +134,13 @@ public class BackgroundJobConfigService : IBackgroundJobConfigService
             {
                 _logger.LogInformation("Enabled status changed for {JobName} from {Old} to {New} by {User}",
                     jobName, existingJob.Enabled, config.Enabled, changedBy?.ToLogInfo() ?? "system");
+                requiresResync = true;
+            }
+
+            if (retryChanged)
+            {
+                _logger.LogInformation("Retry setting changed for {JobName} by {User}",
+                    jobName, changedBy?.ToLogInfo() ?? "system");
                 requiresResync = true;
             }
         }
@@ -147,7 +162,7 @@ public class BackgroundJobConfigService : IBackgroundJobConfigService
 
         _logger.LogDebug("Updated background job config for {JobName}", jobName);
 
-        // Only trigger re-sync if Schedule or Enabled changed (not for timestamp updates)
+        // Only trigger re-sync if Schedule, Enabled or Retry changed (not for timestamp updates)
         if (requiresResync)
         {
             _logger.LogDebug("Triggering Quartz re-sync for {JobName} due to config change", jobName);
@@ -197,8 +212,12 @@ public class BackgroundJobConfigService : IBackgroundJobConfigService
 
         foreach (var (jobName, defaultConfig) in defaults)
         {
+            var defaultRetry = JobRetryDefaults.For(jobName);
+
             if (!existing.TryGetValue(jobName, out var existingConfig))
             {
+                defaultConfig.Retry = defaultRetry;
+
                 // Create new config if doesn't exist
                 await UpdateJobConfigAsync(jobName, defaultConfig, cancellationToken: cancellationToken);
                 _logger.LogInformation("Created default config for {JobName}", jobName);
@@ -213,6 +232,12 @@ public class BackgroundJobConfigService : IBackgroundJobConfigService
                     _logger.LogWarning("Repairing invalid Schedule for {JobName} (was null, setting to {Default})",
                         jobName, defaultConfig.Schedule);
                     existingConfig.Schedule = defaultConfig.Schedule;
+                    needsRepair = true;
+                }
+
+                if (existingConfig.Retry is null)
+                {
+                    existingConfig.Retry = defaultRetry;
                     needsRepair = true;
                 }
 

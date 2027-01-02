@@ -310,6 +310,9 @@ public class WelcomeServiceTests
         _telegramUserRepository
             .GetByTelegramIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(BannedTelegramUser);
+        _telegramUserRepository
+            .IsBannedAsync(TestUserId, Arg.Any<CancellationToken>())
+            .Returns(true);
 
         var update = CreateJoinUpdate();
 
@@ -335,6 +338,47 @@ public class WelcomeServiceTests
         // Early-exit: profile scan must NOT be called
         await _profileScanGate.DidNotReceive().ScanIfEligibleAsync(
             Arg.Any<UserIdentity>(), Arg.Any<ChatIdentity?>(), Arg.Any<ProfileScanTrigger>(), Arg.Any<CancellationToken>());
+    }
+
+    #endregion
+
+    #region Temp bans
+
+    [Test]
+    public async Task HandleChatMemberUpdate_TempBanEnded_GetsNormalWelcome()
+    {
+        // Arrange — is_banned is still set, but the temp ban has ended
+        _telegramUserRepository
+            .GetByTelegramIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(BannedTelegramUser);
+        _telegramUserRepository
+            .IsBannedAsync(TestUserId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        await _sut.HandleChatMemberUpdateAsync(CreateJoinUpdate(), CancellationToken.None);
+
+        await _moderationService.DidNotReceive().SyncBanToChatAsync(
+            Arg.Any<SyncBanIntent>(), Arg.Any<CancellationToken>());
+        await _moderationService.Received(1).RestrictUserAsync(
+            Arg.Is<RestrictIntent>(i => i!.User.Id == TestUserId), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task HandleChatMemberUpdate_RunningTempBan_SyncsBan()
+    {
+        _telegramUserRepository
+            .GetByTelegramIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(BannedTelegramUser);
+        _telegramUserRepository
+            .IsBannedAsync(TestUserId, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        await _sut.HandleChatMemberUpdateAsync(CreateJoinUpdate(), CancellationToken.None);
+
+        await _moderationService.Received(1).SyncBanToChatAsync(
+            Arg.Is<SyncBanIntent>(i => i!.User.Id == TestUserId), Arg.Any<CancellationToken>());
+        await _moderationService.DidNotReceive().RestrictUserAsync(
+            Arg.Any<RestrictIntent>(), Arg.Any<CancellationToken>());
     }
 
     #endregion
@@ -747,6 +791,9 @@ public class WelcomeServiceTests
         _telegramUserRepository
             .GetByTelegramIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(BannedTelegramUser);
+        _telegramUserRepository
+            .IsBannedAsync(TestUserId, Arg.Any<CancellationToken>())
+            .Returns(true);
 
         var update = CreateJoinUpdate();
 
@@ -992,6 +1039,9 @@ public class WelcomeServiceTests
         _telegramUserRepository
             .GetByTelegramIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(BannedTelegramUser);
+        _telegramUserRepository
+            .IsBannedAsync(TestUserId, Arg.Any<CancellationToken>())
+            .Returns(true);
 
         // Act
         await _sut.HandleChatMemberUpdateAsync(CreateJoinUpdate(), CancellationToken.None);

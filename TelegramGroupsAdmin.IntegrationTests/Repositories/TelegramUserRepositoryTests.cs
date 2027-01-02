@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TelegramGroupsAdmin.Core;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Data;
+using TelegramGroupsAdmin.Data.Models;
 using TelegramGroupsAdmin.Telegram.Models;
 using TelegramGroupsAdmin.Telegram.Repositories;
 using TelegramGroupsAdmin.IntegrationTests.TestData;
@@ -472,6 +473,106 @@ public class TelegramUserRepositoryTests
             Assert.That(activeItems.Select(i => i.TelegramUserId), Does.Not.Contain(userId), "Active excludes is_banned rows");
             Assert.That(bannedItems.Select(i => i.TelegramUserId), Does.Not.Contain(userId), "Banned excludes expired bans");
         }
+    }
+
+    [Test]
+    public async Task GetTempBanExpiryAsync_ExpiredTempBan_ReturnsTheEndDate()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.ExpiredBanUserId;
+
+        DateTimeOffset? storedExpiry;
+        await using (var ctx = await OpenContextAsync())
+        {
+            var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+            Assert.That(row.IsBanned && row.BanExpiresAt < DateTimeOffset.UtcNow, Is.True,
+                "canonical anchor must be is_banned=true with an expired ban_expires_at");
+            storedExpiry = row.BanExpiresAt;
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.EqualTo(storedExpiry));
+    }
+
+    [Test]
+    public async Task GetTempBanExpiryAsync_UserNotBanned_ReturnsNull()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.UntrustedActiveMemberId;
+
+        await using (var ctx = await OpenContextAsync())
+        {
+            var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+            Assert.That(row.IsBanned, Is.False, "canonical anchor must be is_banned=false");
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.Null);
+    }
+
+    [Test]
+    public async Task GetTempBanExpiryAsync_PermanentBan_ReturnsNull()
+    {
+        long userId;
+        await using (var ctx = await OpenContextAsync())
+        {
+            userId = await ctx.TelegramUsers
+                .Where(u => u.IsBanned && u.BanExpiresAt == null)
+                .OrderBy(u => u.TelegramUserId)
+                .Select(u => u.TelegramUserId)
+                .FirstAsync();
+        }
+
+        var expiry = await _repository!.GetTempBanExpiryAsync(userId);
+
+        Assert.That(expiry, Is.Null);
+    }
+
+    [Test]
+    public async Task ClearTempBanAsync_SameEndDate_ClearsTheBan()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.ExpiredBanUserId;
+        var storedExpiry = (await ReadTempBanAsync(userId)).BanExpiresAt!.Value;
+
+        // .NET counts in 100 ns, PostgreSQL in microseconds: the finer part must not matter
+        var cleared = await _repository!.ClearTempBanAsync(userId, storedExpiry.AddTicks(7));
+
+        await using var ctx = await OpenContextAsync();
+        var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cleared, Is.True);
+            Assert.That(row.IsBanned, Is.False);
+            Assert.That(row.BanExpiresAt, Is.Null);
+            Assert.That(row.BannedAt, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task ClearTempBanAsync_OtherEndDate_KeepsTheBan()
+    {
+        const long userId = GoldenDatasetConstants.UsersPage.ExpiredBanUserId;
+        var before = await ReadTempBanAsync(userId);
+
+        var cleared = await _repository!.ClearTempBanAsync(userId, before.BanExpiresAt!.Value.AddMicroseconds(-1));
+
+        var after = await ReadTempBanAsync(userId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cleared, Is.False);
+            Assert.That(after.BanExpiresAt, Is.EqualTo(before.BanExpiresAt));
+            Assert.That(after.BannedAt, Is.EqualTo(before.BannedAt));
+        }
+    }
+
+    /// <summary>Reads the expired temp ban anchor and guards that it is still a temp ban in the past.</summary>
+    private async Task<TelegramUserDto> ReadTempBanAsync(long userId)
+    {
+        await using var ctx = await OpenContextAsync();
+        var row = await ctx.TelegramUsers.AsNoTracking().SingleAsync(u => u.TelegramUserId == userId);
+        Assert.That(row.IsBanned && row.BanExpiresAt < DateTimeOffset.UtcNow, Is.True,
+            "canonical anchor must be is_banned=true with an expired ban_expires_at");
+        return row;
     }
 
     [Test]

@@ -22,6 +22,7 @@ For each job you can:
 - **Enable or disable** it with the toggle
 - **Change the schedule** using natural language (e.g., "every 30 minutes", "every day at 2pm", "every week on sunday at 3am")
 - **Run it immediately** with the "Run Now" button
+- **Retry it when it fails** with **Retry on failure** under Configure: 1-10 retries, the first after 1-3600 seconds, each wait twice as long as the one before. A retry that would start after the job's next scheduled run is skipped
 - **Configure job-specific settings** where applicable (e.g., retention periods for Data Cleanup, VACUUM/ANALYZE options for Database Maintenance, and for Profile Rescan the batch size, **Re-Scan After** and the **Name-Only Retry Limit**: how many name-only scans a user gets since their last full scan before the job stops retrying them, default 3)
 
 The jobs table shows the last run time and next scheduled run for each job, so you can confirm everything is running on schedule.

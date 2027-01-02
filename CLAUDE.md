@@ -29,13 +29,14 @@ Use CSharperMcp tools (`find_symbol`, `find_references`, `get_diagnostics`) inst
 
 ## Critical Rules
 
-- **Integration/E2E tests use canonical (golden) data only** — never seed preconditions with SUT writes or raw inserts; when a shape is missing, flag-edit an unreferenced canonical row, never add one. Full rule: `.claude/rules/integration-test-data.md` (also injected by a PreToolUse hook when editing test files or superpowers plans/specs). This applies to the Testing section of every spec and plan.
+- **Integration/E2E tests use canonical (golden) data only** — never seed preconditions with SUT writes or raw inserts; when a shape is missing, flag-edit an unreferenced canonical row, never add one. Only when canonical cannot carry the shape correctly or well, set it up in the test with raw SQL or `AppDbContext`, never app logic, and say why in a `TEST-DATA RULE EXCEPTION:` comment. Full rule: `.claude/rules/integration-test-data.md` (also injected by a PreToolUse hook when editing test files or superpowers plans/specs). This applies to the Testing section of every spec and plan.
 - **User identities come from `IUserIdentityService` or the `user_identities` view** — full rule: `.claude/rules/user-identity.md`.
 - Apply DB migrations with `dotnet run --migrate` or `dotnet run --migrate-only` (either flag works; both run migrations and exit cleanly).
 - Running the app normally locally is fine. The Telegram bot is disabled by default (`TelegramBotConfig.BotEnabled = false`, stored in the `configs` table at `chat_id=0` as JSONB) and only flipped on in prod, so there's no singleton conflict with the production instance. The one-connection-per-token constraint only applies in shared/prod environments.
 - EF Core: Modify models + AppDbContext FIRST → then `dotnet ef migrations add`
 - Prefer Fluent API in AppDbContext over custom SQL for schema configuration
 - Central Package Management: NuGet versions in `Directory.Packages.props`
+- Update `Quartz` and `Quartz.EntityFrameworkCore` together, then run `dotnet ef migrations add`. The app will not start if a needed migration is missing.
 - No time estimates in docs or issues
 - MudBlazor v9 has breaking API changes — recall Hindsight (`Personal` bank) and check the current MudBlazor docs before writing MudBlazor code
 - GitHub labels are custom — recall the label set from Hindsight (`Personal` bank) before labeling issues/PRs

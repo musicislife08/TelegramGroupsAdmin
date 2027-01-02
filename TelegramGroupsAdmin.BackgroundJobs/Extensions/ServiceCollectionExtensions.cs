@@ -35,8 +35,6 @@ public static class ServiceCollectionExtensions
         // Register Backup services
         services.AddBackupServices();
 
-        // Note: RetryJobListener is registered by Quartz via AddJobListener<T>() below
-
         // Shared wake-up signal decoupling the config writer from the sync worker (replaces the concrete cast).
         services.AddSingleton<IScheduleResyncSignal, ScheduleResyncSignal>();
 
@@ -50,28 +48,20 @@ public static class ServiceCollectionExtensions
         // Configure Quartz.NET
         services.AddQuartz(q =>
         {
-            // Microsoft DI is now the default job factory in Quartz 3.x
+            q.ConfigureScheduler(options => options.InstanceName = QuartzConstants.SchedulerName);
 
             // Configure thread pool (MaxConcurrency = 4)
-            q.UseDefaultThreadPool(tp =>
-            {
-                tp.MaxConcurrency = QuartzConstants.MaxConcurrency;
-            });
+            q.UseDefaultThreadPool(QuartzConstants.MaxConcurrency);
 
             // Configure PostgreSQL persistence
             var connectionString = configuration.GetConnectionString("PostgreSQL");
             q.UsePersistentStore(store =>
             {
-                store.UsePostgres(postgres =>
-                {
-                    postgres.ConnectionString = connectionString!;
-                    postgres.TablePrefix = "quartz.qrtz_"; // Use quartz schema
-                });
-                store.UseSystemTextJsonSerializer(); // Modern System.Text.Json serializer
+                store.UsePostgres(postgres => postgres.ConnectionString = connectionString!);
+                store.ConfigureStore(options => options.TablePrefix = "quartz.qrtz_"); // Use quartz schema
             });
 
-            // Register retry listener globally (applies to all jobs)
-            q.AddJobListener<RetryJobListener>();
+            q.AddTriggerListener<RetriesExhaustedListener>();
 
             // Register all jobs
             RegisterJobs(q);
@@ -87,7 +77,7 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    private static void RegisterJobs(IServiceCollectionQuartzConfigurator q)
+    private static void RegisterJobs(IQuartzBuilder q)
     {
         // Register each job with identity from BackgroundJobNames constants
         // StoreDurably() tells Quartz to keep the job definition even without triggers

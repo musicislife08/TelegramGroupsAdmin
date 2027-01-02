@@ -37,6 +37,19 @@ public class AnalyticsRepositoryTests
 
     private const string DefaultTimeZoneId = "UTC";
 
+    // Every surviving detection the content scan itself classified as spam. Manual corrections do not count.
+    private static readonly long[] SpamDetectionIds =
+    [
+        GoldenDatasetConstants.Analytics.DrId_TodaySpam1,
+        GoldenDatasetConstants.Analytics.DrId_TodaySpam2,
+        GoldenDatasetConstants.Analytics.DrId_TodaySpam3,
+        GoldenDatasetConstants.Analytics.DrId_FpAuto,
+        GoldenDatasetConstants.Analytics.DrId_YesterdaySpam1,
+        GoldenDatasetConstants.Analytics.DrId_YesterdaySpam2,
+        GoldenDatasetConstants.Analytics.DrId_LastWeekSpam1,
+        GoldenDatasetConstants.Analytics.DrId_LastWeekSpam2,
+    ];
+
     [SetUp]
     public async Task SetUp()
     {
@@ -276,17 +289,29 @@ public class AnalyticsRepositoryTests
     }
 
     [Test]
-    public async Task GetSpamTrendComparison_ThisYearSpam_IncludesAllRecentData()
+    public async Task GetSpamTrendComparison_ThisYearSpam_CountsAllSpamInTheCurrentYear()
     {
+        // The anchors reach back 8 days, so early in January some of them belong to last year.
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZoneId);
+        int YearOf(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, timeZone).Year;
+
+        List<DateTimeOffset> spamDates;
+        await using (var ctx = _testHelper.GetDbContext())
+        {
+            spamDates = await ctx.DetectionResults
+                .Where(dr => SpamDetectionIds.Contains(dr.Id))
+                .Select(dr => dr.DetectedAt)
+                .ToListAsync();
+        }
+        Assert.That(spamDates, Has.Count.EqualTo(SpamDetectionIds.Length), "canonical precondition: every spam anchor exists");
+
         // Act
         var trends = await _analyticsRepository.GetSpamTrendComparisonAsync(DefaultTimeZoneId);
 
         // Assert
-        Assert.That(trends.ThisYearSpamCount, Is.GreaterThanOrEqualTo(
-            GoldenDatasetConstants.Analytics.TodaySpamCount +
-            GoldenDatasetConstants.Analytics.YesterdaySpamCount +
-            GoldenDatasetConstants.Analytics.LastWeekSpamCount),
-            "This year should include all test data spam");
+        var currentYear = YearOf(DateTimeOffset.UtcNow);
+        Assert.That(trends.ThisYearSpamCount, Is.EqualTo(spamDates.Count(date => YearOf(date) == currentYear)),
+            "This year should count exactly the spam detected in the current year");
     }
 
     [Test]

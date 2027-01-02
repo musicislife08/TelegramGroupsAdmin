@@ -28,16 +28,16 @@ public class DatabaseMaintenanceJob : IJob
         _jobMetrics = jobMetrics;
     }
 
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        // Extract payload from job data map (deserialize from JSON string)
+        // Extract payload from merged job data map (covers both trigger and job-level data)
         // Scheduled triggers don't have payloads, manual triggers do
         DatabaseMaintenancePayload payload;
 
-        if (context.JobDetail.JobDataMap.ContainsKey(JobDataKeys.PayloadJson))
+        if (context.MergedJobDataMap.ContainsKey(JobDataKeys.PayloadJson))
         {
             // Manual trigger - deserialize provided payload
-            var payloadJson = context.JobDetail.JobDataMap.GetString(JobDataKeys.PayloadJson)!;
+            var payloadJson = context.MergedJobDataMap.GetString(JobDataKeys.PayloadJson)!;
             payload = JsonSerializer.Deserialize<DatabaseMaintenancePayload>(payloadJson)
                 ?? throw new InvalidOperationException("Failed to deserialize DatabaseMaintenancePayload");
         }
@@ -52,7 +52,7 @@ public class DatabaseMaintenanceJob : IJob
             };
         }
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     private async Task ExecuteAsync(DatabaseMaintenancePayload payload, CancellationToken cancellationToken)

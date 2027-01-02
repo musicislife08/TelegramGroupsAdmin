@@ -32,12 +32,12 @@ public class RotateBackupPassphraseJob(
     /// <summary>
     /// Execute passphrase rotation (Quartz.NET entry point)
     /// </summary>
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        var payload = await JobPayloadHelper.TryGetPayloadAsync<RotateBackupPassphrasePayload>(context, logger);
+        var payload = await JobPayloadHelper.TryGetPayloadAsync<RotateBackupPassphrasePayload>(context, logger, cancellationToken: cancellationToken);
         if (payload == null) return;
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

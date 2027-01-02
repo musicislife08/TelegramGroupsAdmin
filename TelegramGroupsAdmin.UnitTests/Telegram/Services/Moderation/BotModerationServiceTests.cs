@@ -735,7 +735,7 @@ public class BotModerationServiceTests
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         _mockTrustHandler.TrustAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -765,13 +765,49 @@ public class BotModerationServiceTests
     }
 
     [Test]
+    public async Task UnbanUserAsync_TempBanExpiry_PassesItsConditionsToTheBanHandler()
+    {
+        var user = UserIdentity.ForTest(12345L);
+        var executor = Actor.TempbanExpiry;
+        var banEndsAt = DateTimeOffset.UtcNow;
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
+
+        await _orchestrator.UnbanUserAsync(
+            new UnbanIntent { User = user, Executor = executor, Reason = "Tempban expired", RequireAllChats = true, OnlyIfBanEndsAt = banEndsAt });
+
+        await _mockBanHandler.Received(1).UnbanAsync(
+            user, executor, "Tempban expired", requireAllChats: true, onlyIfBanEndsAt: banEndsAt, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task UnbanUserAsync_BanReplaced_SucceedsWithoutAnAuditEntry()
+    {
+        var user = UserIdentity.ForTest(12345L);
+        var executor = Actor.TempbanExpiry;
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns(UnbanResult.KeptReplacedBan(chatsAffected: 5, chatsFailed: 0));
+
+        var result = await _orchestrator.UnbanUserAsync(
+            new UnbanIntent { User = user, Executor = executor, Reason = "Tempban expired", RequireAllChats = true, OnlyIfBanEndsAt = DateTimeOffset.UtcNow });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.BanReplaced, Is.True);
+        }
+        await _mockAuditHandler.DidNotReceive().LogUnbanAsync(
+            Arg.Any<UserIdentity>(), Arg.Any<Actor>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task UnbanUserAsync_WithoutRestoreTrust_DoesNotRestoreTrust()
     {
         // Arrange
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         // Act
@@ -1266,7 +1302,7 @@ public class BotModerationServiceTests
         const long userId = 12345L;
         var executor = Actor.FromWebUser("web-user", "admin@test.com");
 
-        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _mockBanHandler.UnbanAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(UnbanResult.Succeeded(chatsAffected: 5, chatsFailed: 0));
 
         _mockTrustHandler.TrustAsync(Arg.Any<UserIdentity>(), executor, Arg.Any<string>(), Arg.Any<CancellationToken>())

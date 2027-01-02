@@ -135,7 +135,6 @@ public class WelcomeTimeoutJobTests
         context.MergedJobDataMap.Returns(jobDataMap);
         context.Trigger.Returns(trigger);
         context.Scheduler.Returns(scheduler);
-        context.CancellationToken.Returns(CancellationToken.None);
 
         return context;
     }

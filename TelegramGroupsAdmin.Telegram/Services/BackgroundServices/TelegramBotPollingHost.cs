@@ -9,6 +9,7 @@ using TelegramGroupsAdmin.Configuration;
 using TelegramGroupsAdmin.Configuration.Models;
 using TelegramGroupsAdmin.Core.Services;
 using TelegramGroupsAdmin.Telegram.Services.BotCommands;
+using TelegramGroupsAdmin.Telegram.Services.Moderation;
 using TelegramGroupsAdmin.Telegram.Constants;
 using TelegramGroupsAdmin.Configuration.Services;
 
@@ -185,6 +186,9 @@ public class TelegramBotPollingHost(
         var healthOrchestrator = healthScope.ServiceProvider.GetRequiredService<IChatHealthRefreshOrchestrator>();
         await healthOrchestrator.RefreshAllHealthAsync(stoppingToken);
 
+        // After the health check: an expiry that runs now needs the healthy chats to be known
+        await RecoverTempBansAsync(stoppingToken);
+
         // Periodic health checks handled by ChatHealthCheckJob via Quartz.NET
         logger.LogInformation("Telegram bot started listening for messages in all chats");
 
@@ -222,6 +226,21 @@ public class TelegramBotPollingHost(
         {
             // Catastrophic error (ReceiveAsync itself threw, not a polling error)
             logger.LogCritical(ex, "Telegram bot encountered catastrophic error and cannot continue");
+        }
+    }
+
+    private async Task RecoverTempBansAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var recovery = scope.ServiceProvider.GetRequiredService<ITempbanRecoveryService>();
+            await recovery.RecoverAsync(stoppingToken);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            // The bot must still start; recovery runs again after the next full chat health check
+            logger.LogError(ex, "Failed to recover temp ban expiries");
         }
     }
 

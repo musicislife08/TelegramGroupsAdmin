@@ -10,6 +10,7 @@ using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.JobPayloads;
 using TelegramGroupsAdmin.Core.Models;
 using TelegramGroupsAdmin.Telegram.Services;
+using TelegramGroupsAdmin.Telegram.Services.Moderation;
 using TelegramGroupsAdmin.Configuration.Services;
 
 namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
@@ -17,22 +18,26 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// <summary>
 /// Job logic for periodic chat health monitoring
 /// Monitors chat permissions, admin lists, invite links
+/// A check of all chats also recovers temp bans whose expiry was lost or ran out of retries
 /// </summary>
 [DisallowConcurrentExecution]
 public class ChatHealthCheckJob : IJob
 {
     private readonly IChatHealthRefreshOrchestrator _chatHealthRefreshOrchestrator;
+    private readonly ITempbanRecoveryService _tempbanRecovery;
     private readonly IConfigService _configService;
     private readonly ILogger<ChatHealthCheckJob> _logger;
     private readonly JobMetrics _jobMetrics;
 
     public ChatHealthCheckJob(
         IChatHealthRefreshOrchestrator chatHealthRefreshOrchestrator,
+        ITempbanRecoveryService tempbanRecovery,
         IConfigService configService,
         ILogger<ChatHealthCheckJob> logger,
         JobMetrics jobMetrics)
     {
         _chatHealthRefreshOrchestrator = chatHealthRefreshOrchestrator;
+        _tempbanRecovery = tempbanRecovery;
         _configService = configService;
         _logger = logger;
         _jobMetrics = jobMetrics;
@@ -41,16 +46,16 @@ public class ChatHealthCheckJob : IJob
     /// <summary>
     /// Execute chat health check (Quartz.NET entry point)
     /// </summary>
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        // Extract payload from job data map (deserialize from JSON string)
+        // Extract payload from merged job data map (covers both trigger and job-level data)
         // Scheduled triggers don't have payloads, manual triggers do
         ChatHealthCheckPayload payload;
 
-        if (context.JobDetail.JobDataMap.ContainsKey(JobDataKeys.PayloadJson))
+        if (context.MergedJobDataMap.ContainsKey(JobDataKeys.PayloadJson))
         {
             // Manual trigger - deserialize provided payload
-            var payloadJson = context.JobDetail.JobDataMap.GetString(JobDataKeys.PayloadJson)!;
+            var payloadJson = context.MergedJobDataMap.GetString(JobDataKeys.PayloadJson)!;
             payload = JsonSerializer.Deserialize<ChatHealthCheckPayload>(payloadJson)
                 ?? throw new InvalidOperationException("Failed to deserialize ChatHealthCheckPayload");
         }
@@ -60,7 +65,7 @@ public class ChatHealthCheckJob : IJob
             payload = new ChatHealthCheckPayload { ChatId = null };
         }
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>
@@ -102,6 +107,9 @@ public class ChatHealthCheckJob : IJob
                     // All chats refresh (from recurring job)
                     _logger.LogInformation("Running health check for all chats");
                     await _chatHealthRefreshOrchestrator.RefreshAllHealthAsync(cancellationToken);
+
+                    // After the health check: an expiry that runs now needs the healthy chats to be known
+                    await RecoverTempBansAsync(cancellationToken);
                 }
 
                 _logger.LogInformation("Chat health check completed successfully");
@@ -117,6 +125,23 @@ public class ChatHealthCheckJob : IJob
         {
             var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
             _jobMetrics.RecordJobExecution(jobName, success, elapsedMs);
+        }
+    }
+
+    /// <summary>A failure is logged and left for the next full check, so it does not fail this one.</summary>
+    private async Task RecoverTempBansAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _tempbanRecovery.RecoverAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Temp ban recovery stopped: the app is shutting down");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to recover temp ban expiries");
         }
     }
 }

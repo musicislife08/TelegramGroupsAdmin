@@ -28,6 +28,7 @@ namespace TelegramGroupsAdmin.BackgroundJobs.Jobs;
 /// Provides persistence, retry logic for transient failures (ClamAV restart, VT rate limit)
 /// If infected: Deletes message, DMs user (or fallback to chat reply), logs to audit
 /// </summary>
+[RetryPolicy(JobRetryDefaults.OnDemandRetries, JobRetryDefaults.OnDemandFirstDelay, JobRetryDefaults.BackoffFactor)]
 public class FileScanJob(
     ILogger<FileScanJob> logger,
     IBotMediaService mediaService,
@@ -41,12 +42,12 @@ public class FileScanJob(
 {
     private readonly IContentCheckV2 _fileScanningCheck = contentChecks.First(c => c.CheckName == CheckName.FileScanning);
 
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        var payload = await JobPayloadHelper.TryGetPayloadAsync<FileScanJobPayload>(context, logger);
+        var payload = await JobPayloadHelper.TryGetPayloadAsync<FileScanJobPayload>(context, logger, cancellationToken: cancellationToken);
         if (payload == null) return;
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

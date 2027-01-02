@@ -1063,6 +1063,27 @@ public class TelegramUserRepository : ITelegramUserRepository
     }
 
     /// <inheritdoc />
+    public async Task<bool> ClearTempBanAsync(
+        long telegramUserId,
+        DateTimeOffset expiresAt,
+        CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        // Compared in the database: Npgsql cuts the parameter to microseconds, as it did the stored value
+        var rowsAffected = await context.TelegramUsers
+            .Where(u => u.TelegramUserId == telegramUserId && u.IsBanned && u.BanExpiresAt == expiresAt)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.IsBanned, false)
+                .SetProperty(u => u.BanExpiresAt, (DateTimeOffset?)null)
+                .SetProperty(u => u.BannedAt, (DateTimeOffset?)null)
+                .SetProperty(u => u.UpdatedAt, DateTimeOffset.UtcNow),
+                cancellationToken);
+
+        return rowsAffected > 0;
+    }
+
+    /// <inheritdoc />
     public async Task<int> AddWarningAsync(
         long telegramUserId,
         DataModels.WarningEntry warning,
@@ -1122,6 +1143,30 @@ public class TelegramUserRepository : ITelegramUserRepository
         if (!user.IsBanned) return false;
         if (user.BanExpiresAt == null) return true; // Permanent ban
         return user.BanExpiresAt > DateTimeOffset.UtcNow; // Temp ban not yet expired
+    }
+
+    /// <inheritdoc />
+    public async Task<DateTimeOffset?> GetTempBanExpiryAsync(long telegramUserId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.TelegramUsers
+            .AsNoTracking()
+            .Where(u => u.TelegramUserId == telegramUserId && u.IsBanned)
+            .Select(u => u.BanExpiresAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UiModels.TempBan>> GetTempBansAsync(CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.TelegramUsers
+            .AsNoTracking()
+            .Where(u => u.IsBanned && u.BanExpiresAt != null)
+            .Select(u => new UiModels.TempBan(u.TelegramUserId, u.BanExpiresAt!.Value))
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />

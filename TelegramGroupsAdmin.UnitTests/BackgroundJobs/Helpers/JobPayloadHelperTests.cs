@@ -27,6 +27,9 @@ public class JobPayloadHelperTests
         _trigger.Key.Returns(new TriggerKey("test-trigger", "test-group"));
     }
 
+    [TearDown]
+    public async Task TearDown() => await _scheduler.DisposeAsync();
+
     #region TryGetPayloadAsync Tests
 
     [Test]
@@ -57,7 +60,7 @@ public class JobPayloadHelperTests
         var jobDataMap = new JobDataMap(); // Empty - no payload
         _context.MergedJobDataMap.Returns(jobDataMap);
         _scheduler.UnscheduleJob(Arg.Any<TriggerKey>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(true));
+            .Returns(true);
 
         // Act
         var result = await JobPayloadHelper.TryGetPayloadAsync<TestPayload>(_context, _logger);
@@ -76,7 +79,7 @@ public class JobPayloadHelperTests
         var jobDataMap = new JobDataMap { { JobDataKeys.PayloadJson, "" } };
         _context.MergedJobDataMap.Returns(jobDataMap);
         _scheduler.UnscheduleJob(Arg.Any<TriggerKey>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(true));
+            .Returns(true);
 
         // Act
         var result = await JobPayloadHelper.TryGetPayloadAsync<TestPayload>(_context, _logger);
@@ -113,7 +116,7 @@ public class JobPayloadHelperTests
         var jobDataMap = new JobDataMap(); // Empty - trigger warning log
         _context.MergedJobDataMap.Returns(jobDataMap);
         _scheduler.UnscheduleJob(Arg.Any<TriggerKey>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(true));
+            .Returns(true);
 
         // Act
         await JobPayloadHelper.TryGetPayloadAsync<TestPayload>(_context, _logger, "CustomJobName");

@@ -27,7 +27,8 @@ public class MigrationWorkflowTests
     /// **Production scenario**: Bad migration deployed to production → need to rollback
     /// to previous schema state. Down() migration must cleanly undo all Up() changes.
     ///
-    /// **Scope**: Tests the most recent migration (safer to test, less complex dependencies).
+    /// **Scope**: Tests the most recent migration that has a Down() (safer to test, less complex
+    /// dependencies). Later one-way migrations, whose Down() is deliberately empty, are not applied.
     /// Full history rollback testing would be more comprehensive but time-intensive.
     ///
     /// NOTE: This test requires at least 2 migrations to be meaningful. With only InitialCreate,
@@ -36,9 +37,9 @@ public class MigrationWorkflowTests
     [Test]
     public async Task RollbackSafety_ShouldRevertMostRecentMigration()
     {
-        // Arrange - Create database and apply all migrations
+        // Arrange - Create database and apply migrations up to the most recent reversible one
         using var helper = new MigrationTestHelper();
-        await helper.CreateDatabaseFromEmptyTemplateAsync();
+        await helper.CreateDatabaseAndMigrateToAsync(MostRecentReversibleMigration(helper));
 
         // Get list of applied migrations
         var migrationsBeforeRollback = new List<string>();
@@ -156,5 +157,14 @@ public class MigrationWorkflowTests
 
         // Success! Down() migration worked, and we can re-apply Up() migration
         Console.WriteLine("✅ Rollback and re-apply successful - Down() migration is safe");
+    }
+
+    private static string MostRecentReversibleMigration(MigrationTestHelper helper)
+    {
+        using var context = helper.GetDbContext();
+        var migrations = context.Database.GetService<IMigrationsAssembly>();
+        return migrations.Migrations
+            .Last(m => migrations.CreateMigration(m.Value, context.Database.ProviderName!).DownOperations.Count > 0)
+            .Key;
     }
 }

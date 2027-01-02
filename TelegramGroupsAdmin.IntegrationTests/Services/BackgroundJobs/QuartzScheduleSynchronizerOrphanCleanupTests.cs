@@ -1,10 +1,7 @@
-using System.Collections.Specialized;
 using HumanCron.Quartz.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Quartz;
-using Quartz.Impl;
-using Quartz.Impl.Matchers;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.BackgroundJobs;
 using TelegramGroupsAdmin.Core.Models;
@@ -16,36 +13,20 @@ namespace TelegramGroupsAdmin.IntegrationTests.Services.BackgroundJobs;
 /// behavior introduced for #459: the synchronizer must use BackgroundJobNames.AllRegisteredNames
 /// (CLR-registered set), not the DB-config keyset, when deciding which Quartz jobs are orphans.
 /// </summary>
-/// <remarks>
-/// NonParallelizable because Quartz's static LogProvider caches the first ILoggerFactory it sees
-/// process-wide; running two scheduler bootstraps concurrently races on shared state. Using
-/// NullLoggerFactory throughout eliminates the dispose-between-tests hazard.
-/// </remarks>
 [TestFixture]
-[NonParallelizable]
 public class QuartzScheduleSynchronizerOrphanCleanupTests
 {
+    private StandaloneSchedulerFactory _schedulerFactory = null!;
     private IScheduler _scheduler = null!;
     private QuartzScheduleSynchronizer _synchronizer = null!;
 
     [SetUp]
     public async Task SetUp()
     {
-        // Unique scheduler name per fixture instance to avoid cross-test scheduler collision.
-        var schedulerName = $"TestScheduler_{Guid.NewGuid():N}";
-
-        // Build a stand-alone RAM-store Quartz scheduler via DirectSchedulerFactory.
+        // A stand-alone scheduler with an in-memory store.
         // No DI/host needed — the synchronizer takes the scheduler as a method parameter.
-        var schedulerProps = new NameValueCollection
-        {
-            ["quartz.scheduler.instanceName"] = schedulerName,
-            ["quartz.scheduler.instanceId"] = "AUTO",
-            ["quartz.threadPool.type"] = "Quartz.Simpl.DefaultThreadPool, Quartz",
-            ["quartz.threadPool.maxConcurrency"] = "1",
-            ["quartz.jobStore.type"] = "Quartz.Simpl.RAMJobStore, Quartz",
-        };
-        var factory = new StdSchedulerFactory(schedulerProps);
-        _scheduler = await factory.GetScheduler();
+        _schedulerFactory = QuartzSchedulerBuilder.Create(q => q.UseInMemoryStore()).Build();
+        _scheduler = await _schedulerFactory.GetScheduler();
         await _scheduler.Start();
 
         // Seed all CLR-registered jobs into the scheduler so orphan detection has something to find
@@ -56,7 +37,7 @@ public class QuartzScheduleSynchronizerOrphanCleanupTests
                 .WithIdentity(name)
                 .StoreDurably()
                 .Build();
-            await _scheduler.AddJob(job, replace: true);
+            await _scheduler.AddJob(job, AddJobOptions.Replacing);
         }
 
         // Mocked IBackgroundJobConfigService — returns an empty job map. This simulates the
@@ -77,11 +58,7 @@ public class QuartzScheduleSynchronizerOrphanCleanupTests
     }
 
     [TearDown]
-    public async Task TearDown()
-    {
-        if (_scheduler is { IsStarted: true })
-            await _scheduler.Shutdown(waitForJobsToComplete: false);
-    }
+    public async Task TearDown() => await _schedulerFactory.DisposeAsync();
 
     [Test]
     public async Task SyncAsync_DoesNotDeleteAdHocJobs()
@@ -110,11 +87,11 @@ public class QuartzScheduleSynchronizerOrphanCleanupTests
         var ghostKey = new JobKey("GhostJobThatNoLongerExists");
         await _scheduler.AddJob(
             JobBuilder.Create<NoOpJob>().WithIdentity(ghostKey).StoreDurably().Build(),
-            replace: true);
+            AddJobOptions.Replacing);
 
-        Assert.That(await _scheduler.CheckExists(ghostKey), Is.True);
+        Assert.That(await _scheduler.Exists(ghostKey), Is.True);
         Assert.That(
-            await _scheduler.CheckExists(new JobKey(BackgroundJobNames.DeleteMessage)),
+            await _scheduler.Exists(new JobKey(BackgroundJobNames.DeleteMessage)),
             Is.True,
             "Precondition: SetUp should have seeded DeleteMessage alongside every other CLR job.");
 
@@ -130,8 +107,34 @@ public class QuartzScheduleSynchronizerOrphanCleanupTests
         Assert.That(remaining, Does.Contain(BackgroundJobNames.DeleteMessage));
     }
 
+    [TestCase("TempbanExpiry_0123456789abcdef0123456789abcdef")]
+    [TestCase("WelcomeTimeout_-1001_42")]
+    public async Task SyncAsync_KeepsQueuedAdHocJobs(string jobName)
+    {
+        await QueueAdHocAsync(jobName);
+
+        await _synchronizer.SyncAsync(_scheduler, CancellationToken.None);
+
+        Assert.That(await _scheduler.Exists(new JobKey(jobName, "AdHoc")), Is.True);
+    }
+
+    private async Task QueueAdHocAsync(string name)
+    {
+        // Mirrors QuartzJobScheduler: a non-durable job in the AdHoc group with a delayed trigger.
+        var job = JobBuilder.Create<NoOpJob>()
+            .WithIdentity(name, "AdHoc")
+            .Build();
+        var trigger = TriggerBuilder.Create()
+            .WithIdentity($"{name}_trigger", "AdHoc")
+            .StartAt(DateTimeOffset.UtcNow.AddHours(1))
+            .Build();
+
+        await _scheduler.ScheduleJob(job, trigger);
+    }
+
     private sealed class NoOpJob : IJob
     {
-        public Task Execute(IJobExecutionContext context) => Task.CompletedTask;
+        public ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
     }
 }

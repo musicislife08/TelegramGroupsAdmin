@@ -49,6 +49,7 @@
   <ItemGroup>
     <EmbeddedResource Include="PgBouncer\pgbouncer.ini" />
     <EmbeddedResource Include="PgBouncer\userlist.txt" />
+    <EmbeddedResource Include="Migrations\Fixtures\quartz3-stored-jobs.sql" />
   </ItemGroup>
 
 </Project>

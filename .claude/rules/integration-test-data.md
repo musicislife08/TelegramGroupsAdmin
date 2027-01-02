@@ -18,10 +18,12 @@ and to every spec or plan that specifies one.
 
 ## The hard rule
 
-- **Never seed a precondition.** No SUT write method as setup (`ObserveAsync`, `SetBanStatusAsync`,
-  `TrustUserAsync`, `InsertAsync`, `CreateAsync`, …), no `ctx.<Table>.Add(...)`,
-  no raw `INSERT`. A SUT write appears in a test **only when that write is the assertion subject**.
-  Do not launder an out-of-place write by asserting on it afterwards.
+- **Never seed a precondition with app logic.** No SUT write method as setup (`ObserveAsync`,
+  `SetBanStatusAsync`, `TrustUserAsync`, `InsertAsync`, `CreateAsync`, …). A SUT write appears in a
+  test **only when that write is the assertion subject**. Do not launder an out-of-place write by
+  asserting on it afterwards.
+- **No `ctx.<Table>.Add(...)` and no raw SQL writes as setup either**, except as item 3 of the
+  preference order below allows.
 - **Never add rows to canonical to get a shape.** There are plenty of users: find an existing
   canonical row that no test or doc references (`grep -rn <id> TelegramGroupsAdmin.*Tests docs`
   → only the SQL itself) and **flag-edit it in place** so the dataset stays realistic. Keep the
@@ -40,18 +42,27 @@ and to every spec or plan that specifies one.
 
 1. A canonical row that already has the shape (default; mine the SQL first).
 2. Flag-edit an unreferenced canonical row in place (see above).
-3. Nothing else. Synthetic rows and in-test seeding are not options for business-logic tests.
-   Empty-template tests are reserved for migration / infrastructure / schema fixtures.
+3. Set it up in the test, only when putting the shape in canonical would not work correctly or well:
+   - canonical must never carry it, such as JSON that fails to load or a shape from an older version
+   - canonical's other rows would affect the result or hide the path under test, or the edit would
+     affect other tests
+
+   Change as little as possible, on the test's own clone or an empty template. Write the rows with raw
+   SQL or `AppDbContext`, never with app logic such as a repository or service. Explain why in a
+   comment that starts with `TEST-DATA RULE EXCEPTION:`.
+
+Migration / infrastructure / schema fixtures use the empty template and may insert synthetic rows.
 
 ## When you are writing a plan or spec
 
 The Testing section must name the canonical anchor (id + username) for every integration test and
 say which rows, if any, get edited and how. Test code in a plan that calls a SUT write method as
-setup is a plan defect — fix it before dispatching an implementer.
+setup is a plan defect, and so is an item 3 exception without its reason. Fix it before dispatching
+an implementer.
 
 ## Escalate, don't work around
 
-If canonical lacks a shape and no unreferenced row can carry it, or a template build / FK / sequence
+If canonical lacks a shape, no unreferenced row can carry it and item 3 does not apply, or a template build / FK / sequence
 problem appears, STOP and report (DONE_WITH_CONCERNS / BLOCKED). Never change a test's assertion or
 switch code paths to make it pass.
 

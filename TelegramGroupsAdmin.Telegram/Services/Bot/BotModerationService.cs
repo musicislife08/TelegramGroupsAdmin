@@ -377,10 +377,15 @@ public class BotModerationService : IBotModerationService
         UnbanIntent intent,
         CancellationToken cancellationToken = default)
     {
-        var unbanResult = await _banHandler.UnbanAsync(intent.User, intent.Executor, intent.Reason, cancellationToken);
+        var unbanResult = await _banHandler.UnbanAsync(
+            intent.User, intent.Executor, intent.Reason, intent.RequireAllChats, intent.OnlyIfBanEndsAt, cancellationToken);
 
         if (!unbanResult.Success)
             return new ModerationResult { Success = false, ErrorMessage = unbanResult.ErrorMessage };
+
+        // The record was left as it is, so there is no unban to audit or follow up
+        if (unbanResult.BanReplaced)
+            return new ModerationResult { Success = true, BanReplaced = true };
 
         // Audit successful unban
         await SafeAuditAsync(

@@ -113,8 +113,13 @@ public class BotBanHandler : IBotBanHandler
             var apiClient = await _botClientFactory.GetApiClientAsync();
             await apiClient.BanChatMemberAsync(chat.Id, user.Id, ct: cancellationToken);
 
-            // Ensure global ban status is set (idempotent if already banned)
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: null, cancellationToken);
+            // A temp ban's record is left alone, even once ended: the expiry job or temp ban recovery
+            // ends it, and rewriting it here could make it permanent or undo a newer permanent ban
+            if (await _userRepository.GetTempBanExpiryAsync(user.Id, cancellationToken) == null)
+            {
+                // Ensure global ban status is set (idempotent if already banned)
+                await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: null, cancellationToken);
+            }
 
             _logger.LogInformation(
                 "Single-chat ban completed for {User} in {Chat} (lazy sync)",
@@ -145,16 +150,23 @@ public class BotBanHandler : IBotBanHandler
 
         try
         {
+            // The only cancellation check: from here on the ban is carried through
+            cancellationToken.ThrowIfCancellationRequested();
+
             var expiresAt = DateTimeOffset.UtcNow.Add(duration);
 
             // Ban globally (permanent in Telegram, lifted by background job)
             var apiClient = await _botClientFactory.GetApiClientAsync();
             var healthyChats = _chatService.GetHealthyChatIdentities();
 
+            // Update source of truth: is_banned column with expiry. Stored before anyone is banned, so a
+            // shutdown or crash at any later point leaves a record that temp ban recovery can find.
+            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, CancellationToken.None);
+
             var successCount = 0;
             var failCount = 0;
 
-            await Parallel.ForEachAsync(healthyChats, cancellationToken, async (chat, ct) =>
+            await Parallel.ForEachAsync(healthyChats, CancellationToken.None, async (chat, ct) =>
             {
                 try
                 {
@@ -174,27 +186,39 @@ public class BotBanHandler : IBotBanHandler
                 }
             });
 
-            // Update source of truth: is_banned column with expiry
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: true, expiresAt: expiresAt, cancellationToken);
-
             // Schedule automatic unban via Quartz.NET
-            var payload = new TempbanExpiryJobPayload(
-                User: user,
-                Reason: reason ?? "Temporary ban",
-                ExpiresAt: expiresAt);
+            try
+            {
+                var payload = new TempbanExpiryJobPayload(
+                    User: user,
+                    Reason: reason ?? "Temporary ban",
+                    ExpiresAt: expiresAt);
 
-            var delaySeconds = (int)(expiresAt - DateTimeOffset.UtcNow).TotalSeconds;
-            var jobId = await _jobScheduler.ScheduleJobAsync(
-                "TempbanExpiry",
-                payload,
-                delaySeconds: delaySeconds,
-                deduplicationKey: None,
-                cancellationToken);
+                // Rounded up: a job that fires early would find the ban still running
+                var delaySeconds = (int)Math.Ceiling((expiresAt - DateTimeOffset.UtcNow).TotalSeconds);
+                var expiryKey = TempbanExpiry(user.Id);
 
-            _logger.LogInformation(
-                "Temp ban completed for {User}: {Success} succeeded, {Failed} failed. " +
-                "Expires at {ExpiresAt} (JobId: {JobId})",
-                user.ToLogInfo(), successCount, failCount, expiresAt, jobId);
+                // The scheduler skips a key that is already queued, so an earlier ban's job goes first
+                await _jobScheduler.CancelJobAsync(expiryKey, CancellationToken.None);
+                var jobId = await _jobScheduler.ScheduleJobAsync(
+                    "TempbanExpiry",
+                    payload,
+                    delaySeconds: delaySeconds,
+                    deduplicationKey: expiryKey,
+                    CancellationToken.None);
+
+                _logger.LogInformation(
+                    "Temp ban completed for {User}: {Success} succeeded, {Failed} failed. " +
+                    "Expires at {ExpiresAt} (JobId: {JobId})",
+                    user.ToLogInfo(), successCount, failCount, expiresAt, jobId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Temp ban of {User} stands and its end date {ExpiresAt} is stored, but queueing the expiry " +
+                    "failed; it is queued after the next full chat health check, or at the next bot start",
+                    user.ToLogDebug(), expiresAt);
+            }
 
             return TempBanResult.Succeeded(successCount, expiresAt, failCount);
         }
@@ -210,6 +234,8 @@ public class BotBanHandler : IBotBanHandler
         UserIdentity user,
         Actor executor,
         string? reason,
+        bool requireAllChats = false,
+        DateTimeOffset? onlyIfBanEndsAt = null,
         CancellationToken cancellationToken = default)
     {
         _logger.LogDebug(
@@ -224,6 +250,7 @@ public class BotBanHandler : IBotBanHandler
 
             var successCount = 0;
             var failCount = 0;
+            var nothingToLiftCount = 0;
 
             await Parallel.ForEachAsync(healthyChats, cancellationToken, async (chat, ct) =>
             {
@@ -236,7 +263,13 @@ public class BotBanHandler : IBotBanHandler
                 {
                     _logger.LogDebug("Cannot unban {User} in {Chat}: user ID no longer valid (deleted account?)",
                         user.ToLogDebug(), chat.ToLogDebug());
-                    Interlocked.Increment(ref failCount);
+                    Interlocked.Increment(ref nothingToLiftCount);
+                }
+                catch (ApiRequestException ex) when (requireAllChats && IsBasicGroupRefusal(ex))
+                {
+                    _logger.LogDebug("Cannot unban {User} in {Chat}: a basic group keeps no ban to lift",
+                        user.ToLogDebug(), chat.ToLogDebug());
+                    Interlocked.Increment(ref nothingToLiftCount);
                 }
                 catch (Exception ex)
                 {
@@ -245,14 +278,45 @@ public class BotBanHandler : IBotBanHandler
                 }
             });
 
+            if (requireAllChats)
+            {
+                // Looked up after the unbans, so a failed lookup does not stop them
+                var undeterminedChats = await _chatService.GetUndeterminedChatsAsync(healthyChats, cancellationToken);
+
+                if (failCount > 0 || undeterminedChats.Count > 0 || healthyChats.Count == 0)
+                {
+                    var error = healthyChats.Count == 0
+                        ? "No healthy chats to unban in"
+                        : $"Unban failed in {failCount} of {healthyChats.Count} healthy chats, " +
+                          $"and {undeterminedChats.Count} more could not be tried because their health is not known";
+                    _logger.LogWarning("Keeping ban status for {User}: {Error}", user.ToLogDebug(), error);
+                    return UnbanResult.Failed(error);
+                }
+            }
+
+            var chatsFailed = failCount + nothingToLiftCount;
+
             // Update source of truth: clear is_banned flag
-            await _userRepository.SetBanStatusAsync(user.Id, isBanned: false, expiresAt: null, cancellationToken);
+            if (onlyIfBanEndsAt is { } banEndsAt)
+            {
+                if (!await _userRepository.ClearTempBanAsync(user.Id, banEndsAt, cancellationToken))
+                {
+                    _logger.LogWarning(
+                        "Leaving ban status for {User} as it is: the record no longer holds the ban ending at {BanEndsAt}",
+                        user.ToLogDebug(), banEndsAt);
+                    return UnbanResult.KeptReplacedBan(successCount, chatsFailed);
+                }
+            }
+            else
+            {
+                await _userRepository.SetBanStatusAsync(user.Id, isBanned: false, expiresAt: null, cancellationToken);
+            }
 
             _logger.LogInformation(
                 "Unban completed for {User}: {Success} succeeded, {Failed} failed",
-                user.ToLogInfo(), successCount, failCount);
+                user.ToLogInfo(), successCount, chatsFailed);
 
-            return UnbanResult.Succeeded(successCount, failCount);
+            return UnbanResult.Succeeded(successCount, chatsFailed);
         }
         catch (Exception ex)
         {
@@ -260,6 +324,13 @@ public class BotBanHandler : IBotBanHandler
             return UnbanResult.Failed(ex.Message);
         }
     }
+
+    /// <summary>
+    /// Telegram's refusal to unban in a basic group. Only supergroups and channels keep a list of banned users.
+    /// </summary>
+    private static bool IsBasicGroupRefusal(ApiRequestException ex) =>
+        ex.ErrorCode == 400
+        && ex.Message.Contains("method is available only in supergroup and channel chats", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public async Task<BanResult> KickFromChatAsync(

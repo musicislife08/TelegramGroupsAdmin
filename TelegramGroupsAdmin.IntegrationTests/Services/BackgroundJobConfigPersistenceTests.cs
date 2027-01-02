@@ -101,6 +101,8 @@ public class BackgroundJobConfigPersistenceTests
             Assert.That(backupJob!.ScheduledBackup, Is.Not.Null);
             Assert.That(backupJob.ScheduledBackup!.BackupDirectory, Is.EqualTo("/data/backups")); // default
         }
+
+        Assert.That(allJobs.Values.Select(job => job.Retry), Is.All.Not.Null);
     }
 
     #endregion

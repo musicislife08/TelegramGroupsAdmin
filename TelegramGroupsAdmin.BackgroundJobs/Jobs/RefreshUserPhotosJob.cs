@@ -39,16 +39,16 @@ public class RefreshUserPhotosJob : IJob
     /// <summary>
     /// Execute user photo refresh (Quartz.NET entry point)
     /// </summary>
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        // Extract payload from job data map (deserialize from JSON string)
+        // Extract payload from merged job data map (covers both trigger and job-level data)
         // Scheduled triggers don't have payloads, manual triggers do
         RefreshUserPhotosPayload payload;
 
-        if (context.JobDetail.JobDataMap.ContainsKey(JobDataKeys.PayloadJson))
+        if (context.MergedJobDataMap.ContainsKey(JobDataKeys.PayloadJson))
         {
             // Manual trigger - deserialize provided payload
-            var payloadJson = context.JobDetail.JobDataMap.GetString(JobDataKeys.PayloadJson)!;
+            var payloadJson = context.MergedJobDataMap.GetString(JobDataKeys.PayloadJson)!;
             payload = JsonSerializer.Deserialize<RefreshUserPhotosPayload>(payloadJson)
                 ?? throw new InvalidOperationException("Failed to deserialize RefreshUserPhotosPayload");
         }
@@ -58,7 +58,7 @@ public class RefreshUserPhotosJob : IJob
             payload = new RefreshUserPhotosPayload { DaysBack = 30 };
         }
 
-        await ExecuteAsync(payload, context.CancellationToken);
+        await ExecuteAsync(payload, cancellationToken);
     }
 
     /// <summary>

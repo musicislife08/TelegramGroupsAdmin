@@ -20,11 +20,13 @@ public static class JobPayloadHelper
     /// <param name="context">The Quartz job execution context</param>
     /// <param name="logger">Logger for warning messages</param>
     /// <param name="jobName">Job name for logging (defaults to job type name)</param>
+    /// <param name="cancellationToken">Cancels the cleanup of a stale trigger</param>
     /// <returns>The deserialized payload, or null if not present</returns>
     public static async Task<T?> TryGetPayloadAsync<T>(
         IJobExecutionContext context,
         ILogger logger,
-        string? jobName = null) where T : class
+        string? jobName = null,
+        CancellationToken cancellationToken = default) where T : class
     {
         jobName ??= typeof(T).Name.Replace("Payload", "Job");
 
@@ -38,7 +40,7 @@ public static class JobPayloadHelper
                 jobName,
                 context.Trigger.Key);
 
-            await CleanupStaleTriggerAsync(context, logger, jobName);
+            await CleanupStaleTriggerAsync(context, logger, jobName, cancellationToken);
             return null;
         }
 
@@ -51,7 +53,7 @@ public static class JobPayloadHelper
                 jobName,
                 context.Trigger.Key);
 
-            await CleanupStaleTriggerAsync(context, logger, jobName);
+            await CleanupStaleTriggerAsync(context, logger, jobName, cancellationToken);
             return null;
         }
 
@@ -85,12 +87,13 @@ public static class JobPayloadHelper
     private static async Task CleanupStaleTriggerAsync(
         IJobExecutionContext context,
         ILogger logger,
-        string jobName)
+        string jobName,
+        CancellationToken cancellationToken)
     {
         try
         {
             var triggerKey = context.Trigger.Key;
-            var removed = await context.Scheduler.UnscheduleJob(triggerKey);
+            var removed = await context.Scheduler.UnscheduleJob(triggerKey, cancellationToken);
 
             if (removed)
             {

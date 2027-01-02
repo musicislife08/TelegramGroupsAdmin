@@ -94,6 +94,24 @@ public class BotChatService(
         return healthCache.GetHealthyChatIdentities();
     }
 
+    public async Task<IReadOnlyList<ChatIdentity>> GetUndeterminedChatsAsync(
+        IReadOnlyCollection<ChatIdentity> actedOnChats, CancellationToken ct = default)
+    {
+        var actedOnIds = actedOnChats.Select(c => c.Id).ToHashSet();
+        var activeChats = await managedChatsRepo.GetActiveChatsAsync(ct);
+
+        return activeChats
+            .Select(c => c.Identity)
+            .Where(c => !actedOnIds.Contains(c.Id) && IsUndetermined(healthCache.GetCachedHealth(c.Id)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Healthy counts too: a healthy chat that was not acted on turned healthy after the action took its list.
+    /// </summary>
+    private static bool IsUndetermined(ChatHealthStatus? health) =>
+        health is null or { AccessOutcome: ChatAccessOutcome.NoAnswer } or { Status: ChatHealthStatusType.Healthy };
+
     /// <summary>
     /// Handle MyChatMember updates (bot added/removed, admin promotion/demotion)
     /// Only tracks groups/supergroups - private chats are not managed
@@ -354,12 +372,16 @@ public class BotChatService(
     /// When a Group is upgraded to Supergroup (e.g., granting admin), Telegram:
     /// 1. Creates a new Supergroup with different chat ID
     /// 2. Old Group becomes inaccessible (invalid chat ID)
-    /// We delete the old chat record since the ID is now invalid
+    /// We delete the old chat record and its cached health since the ID is now invalid
     /// </summary>
     public async Task HandleChatMigrationAsync(long oldChatId, long newChatId, CancellationToken ct = default)
     {
         try
         {
+            // Full health checks skip a deleted chat, so a healthy entry would stay until a restart and
+            // every temp ban expiry would fail on the dead chat ID
+            healthCache.RemoveHealth(oldChatId);
+
             // Delete old chat record (the old chat ID is now invalid)
             var oldChat = await managedChatsRepo.GetByChatIdAsync(oldChatId, ct);
             if (oldChat != null)

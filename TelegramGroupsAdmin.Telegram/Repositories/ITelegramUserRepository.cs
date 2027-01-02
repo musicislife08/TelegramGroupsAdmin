@@ -93,6 +93,13 @@ public interface ITelegramUserRepository
     Task SetBanStatusAsync(long telegramUserId, bool isBanned, DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Clear the user's temp ban, but only if it is still the one that ends at <paramref name="expiresAt"/>.
+    /// Check and update are one database statement, so a ban issued in the meantime is never cleared.
+    /// </summary>
+    /// <returns>False, with nothing changed, when the user is not banned with exactly that end date.</returns>
+    Task<bool> ClearTempBanAsync(long telegramUserId, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Add a warning to user's JSONB warnings collection.
     /// Returns the count of active (non-expired) warnings after insert.
     /// </summary>
@@ -107,6 +114,17 @@ public interface ITelegramUserRepository
     /// Check if user is currently banned (source of truth).
     /// </summary>
     Task<bool> IsBannedAsync(long telegramUserId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Get when the user's temp ban ends, including an end date already past.
+    /// Returns null when the user is unknown, not banned, or banned permanently.
+    /// </summary>
+    Task<DateTimeOffset?> GetTempBanExpiryAsync(long telegramUserId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every stored temp ban: banned users with an end date, past or future. Permanent bans are left out.
+    /// </summary>
+    Task<IReadOnlyList<UiModels.TempBan>> GetTempBansAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Check if user is trusted (source of truth: telegram_users.is_trusted).

@@ -19,7 +19,7 @@ public class ClassifierRetrainingJob(
     ILogger<ClassifierRetrainingJob> logger,
     JobMetrics jobMetrics) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         const string jobName = "ClassifierRetrainingJob";
         var startTimestamp = Stopwatch.GetTimestamp();
@@ -30,23 +30,21 @@ public class ClassifierRetrainingJob(
             logger.LogInformation("Starting scheduled classifier retraining (SDCA + Bayes)");
 
             // Train SDCA text classifier first
-            var sdcaSuccess = await TrainSdcaAsync(context.CancellationToken);
+            var sdcaSuccess = await TrainSdcaAsync(cancellationToken);
 
             // Train Bayes classifier regardless of SDCA outcome
-            var bayesSuccess = await TrainBayesAsync(context.CancellationToken);
+            var bayesSuccess = await TrainBayesAsync(cancellationToken);
 
             overallSuccess = sdcaSuccess && bayesSuccess;
 
             if (!overallSuccess)
             {
-                logger.LogWarning(
-                    "Classifier retraining completed with partial failures — SDCA: {SdcaSuccess}, Bayes: {BayesSuccess}",
-                    sdcaSuccess, bayesSuccess);
+                // Each failure is already logged with its exception.
+                throw new InvalidOperationException(
+                    $"Classifier retraining did not finish (SDCA succeeded: {sdcaSuccess}, Bayes succeeded: {bayesSuccess})");
             }
-            else
-            {
-                logger.LogInformation("Classifier retraining completed successfully (SDCA + Bayes)");
-            }
+
+            logger.LogInformation("Classifier retraining completed successfully (SDCA + Bayes)");
         }
         finally
         {

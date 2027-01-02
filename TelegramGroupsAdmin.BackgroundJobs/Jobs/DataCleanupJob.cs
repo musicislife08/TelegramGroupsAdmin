@@ -39,7 +39,7 @@ public class DataCleanupJob : IJob
         _jobMetrics = jobMetrics;
     }
 
-    public async Task Execute(IJobExecutionContext context)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         const string jobName = BackgroundJobNames.DataCleanup;
         var startTimestamp = Stopwatch.GetTimestamp();
@@ -48,7 +48,7 @@ public class DataCleanupJob : IJob
 
         try
         {
-            totalRowsDeleted = await ExecuteCleanupAsync(context.CancellationToken);
+            totalRowsDeleted = await ExecuteCleanupAsync(cancellationToken);
             success = true;
         }
         catch (Exception ex)

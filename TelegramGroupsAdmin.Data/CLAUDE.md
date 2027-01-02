@@ -39,6 +39,8 @@ All database schema changes must follow EF Core code-first patterns:
 3. **Review the generated migration** - EF Core sometimes generates DROP+CREATE instead of RENAME
 4. **Apply migration**: Handled automatically at app startup
 
+The Quartz job store tables (schema `quartz`, prefix `qrtz_`) are part of `AppDbContext` through `Quartz.EntityFrameworkCore`, so they are migrated the same way. Update `Quartz` and `Quartz.EntityFrameworkCore` together, then run `dotnet ef migrations add`. The app will not start if a needed migration is missing.
+
 ### 4. Repository Mapping Pattern
 
 Repositories in other projects (`.Telegram`, `.ContentDetection`) that use this data layer must:
