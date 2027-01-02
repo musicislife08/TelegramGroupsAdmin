@@ -36,6 +36,7 @@ Use CSharperMcp tools (`find_symbol`, `find_references`, `get_diagnostics`) inst
 - EF Core: Modify models + AppDbContext FIRST → then `dotnet ef migrations add`
 - Prefer Fluent API in AppDbContext over custom SQL for schema configuration
 - Central Package Management: NuGet versions in `Directory.Packages.props`
+- Update `Quartz` and `Quartz.EntityFrameworkCore` together, then run `dotnet ef migrations add`. The app will not start if a needed migration is missing.
 - No time estimates in docs or issues
 - MudBlazor v9 has breaking API changes — recall Hindsight (`Personal` bank) and check the current MudBlazor docs before writing MudBlazor code
 - GitHub labels are custom — recall the label set from Hindsight (`Personal` bank) before labeling issues/PRs
