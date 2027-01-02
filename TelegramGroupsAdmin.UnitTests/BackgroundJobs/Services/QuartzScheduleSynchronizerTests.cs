@@ -5,6 +5,7 @@ using NSubstitute.ExceptionExtensions;
 using Quartz;
 using TelegramGroupsAdmin.BackgroundJobs.Services;
 using TelegramGroupsAdmin.Core.Models;
+using TelegramGroupsAdmin.UnitTests.TestHelpers;
 
 namespace TelegramGroupsAdmin.UnitTests.BackgroundJobs.Services;
 
@@ -18,24 +19,23 @@ public class QuartzScheduleSynchronizerTests
     private static readonly JobKey QueuedKey = new("Gone_1", "AdHoc");
 
     private IScheduler _scheduler = null!;
+    private CapturingLogger<QuartzScheduleSynchronizer> _logger = null!;
     private QuartzScheduleSynchronizer _synchronizer = null!;
 
     [SetUp]
     public void SetUp()
     {
         _scheduler = Substitute.For<IScheduler>();
-        _scheduler
-            .QueryJobs(Arg.Any<JobQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<JobHeader>(
-                [new JobHeader(QueuedKey, null, "Any.Job, Any", false, false, false, false)], HasMore: false));
+        GivenStoredJob(QueuedKey);
 
         var jobConfigService = Substitute.For<IBackgroundJobConfigService>();
         jobConfigService
             .GetAllJobsAsync(Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, BackgroundJobConfig>());
 
+        _logger = new CapturingLogger<QuartzScheduleSynchronizer>();
         _synchronizer = new QuartzScheduleSynchronizer(
-            Substitute.For<ILogger<QuartzScheduleSynchronizer>>(),
+            _logger,
             jobConfigService,
             Substitute.For<IQuartzScheduleConverter>());
     }
@@ -52,6 +52,19 @@ public class QuartzScheduleSynchronizerTests
         await _synchronizer.SyncAsync(_scheduler, CancellationToken.None);
 
         await _scheduler.Received(1).DeleteJob(QueuedKey, Arg.Any<CancellationToken>());
+        AssertRemovalLogged("Gone_1", "job type no longer exists");
+    }
+
+    [Test]
+    public async Task SyncAsync_RemovesJobOutsideAdHoc_WhoseNameIsNotRegistered()
+    {
+        var unregistered = new JobKey("RenamedJob");
+        GivenStoredJob(unregistered);
+
+        await _synchronizer.SyncAsync(_scheduler, CancellationToken.None);
+
+        await _scheduler.Received(1).DeleteJob(unregistered, Arg.Any<CancellationToken>());
+        AssertRemovalLogged("RenamedJob", "job name no longer registered");
     }
 
     [Test]
@@ -78,6 +91,18 @@ public class QuartzScheduleSynchronizerTests
 
         await _scheduler.DidNotReceive().DeleteJob(Arg.Any<JobKey>(), Arg.Any<CancellationToken>());
     }
+
+    private void AssertRemovalLogged(string jobName, string reason)
+    {
+        var warning = _logger.Entries.Single(e => e.Level == LogLevel.Warning);
+        Assert.That(warning.Message, Does.Contain(jobName).And.Contain(reason));
+    }
+
+    private void GivenStoredJob(JobKey key) =>
+        _scheduler
+            .QueryJobs(Arg.Any<JobQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<JobHeader>(
+                [new JobHeader(key, null, "Any.Job, Any", false, false, false, false)], HasMore: false));
 
     private void GivenJobStoredWithClass(string storedClassName) =>
         _scheduler

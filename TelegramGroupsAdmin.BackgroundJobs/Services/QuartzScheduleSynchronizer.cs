@@ -118,14 +118,18 @@ public class QuartzScheduleSynchronizer(
 
         foreach (var jobKey in allQuartzJobs)
         {
-            var isOrphaned = jobKey.Group == JobGroups.AdHoc
-                ? await IsJobClassMissingAsync(scheduler, jobKey, cancellationToken)
-                : !registeredJobNames.Contains(jobKey.Name);
-
-            if (isOrphaned)
+            if (jobKey.Group == JobGroups.AdHoc)
+            {
+                if (await IsJobClassMissingAsync(scheduler, jobKey, cancellationToken))
+                {
+                    await scheduler.DeleteJob(jobKey, cancellationToken);
+                    logger.LogWarning("Removed queued Quartz job {JobName} — job type no longer exists", jobKey.Name);
+                }
+            }
+            else if (!registeredJobNames.Contains(jobKey.Name))
             {
                 await scheduler.DeleteJob(jobKey, cancellationToken);
-                logger.LogWarning("Removed orphaned Quartz job {JobName} — job type no longer exists", jobKey.Name);
+                logger.LogWarning("Removed orphaned Quartz job {JobName} — job name no longer registered", jobKey.Name);
             }
         }
     }
@@ -153,8 +157,8 @@ public class QuartzScheduleSynchronizer(
 
     /// <summary>
     /// Quartz looks the class up on the first read of <see cref="JobType.Type"/>, and throws
-    /// <see cref="InvalidOperationException"/> when no class has the name. A class that exists but
-    /// cannot be loaded throws something else, which is left to the caller.
+    /// <see cref="InvalidOperationException"/> when it finds none. RegisterJobs registers every
+    /// job class with Quartz at startup, so a failed lookup means the class is gone.
     /// </summary>
     private static bool NamesAClass(JobType jobType)
     {

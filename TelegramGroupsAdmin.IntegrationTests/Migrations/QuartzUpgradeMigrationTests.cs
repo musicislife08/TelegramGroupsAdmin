@@ -35,6 +35,9 @@ public class QuartzUpgradeMigrationTests
     private static readonly JobKey QueuedJobKey = new("TempbanExpiry_7", JobGroups.AdHoc);
     private static readonly TriggerKey QueuedTriggerKey = new("TempbanExpiry_7_trigger", JobGroups.AdHoc);
 
+    // What the app compares with its settings to decide whether a stored trigger is still right.
+    private const string StoredSchedule = "every week on sunday at 3am";
+
     private static readonly DateTimeOffset NextCronRun = new(2100, 1, 3, 3, 0, 0, TimeSpan.Zero);
 
     private MigrationTestHelper _helper = null!;
@@ -104,6 +107,7 @@ public class QuartzUpgradeMigrationTests
         {
             Assert.That(cronTrigger!.CronExpressionString, Is.EqualTo("0 0 3 ? * SUN"));
             Assert.That(cronTrigger.NextFireTimeUtc, Is.EqualTo(NextCronRun));
+            Assert.That(cronTrigger.JobDataMap.GetString("NaturalLanguageSchedule"), Is.EqualTo(StoredSchedule));
             Assert.That(queuedJob!.JobType.Type, Is.EqualTo(typeof(TempbanExpiryJob)));
             Assert.That(
                 JsonSerializer.Deserialize<TempbanExpiryJobPayload>(queuedJob.JobDataMap.GetString(JobDataKeys.PayloadJson)!),
@@ -125,6 +129,34 @@ public class QuartzUpgradeMigrationTests
                 await _helper.ExecuteScalarAsync<long>("SELECT count(*) FROM quartz.qrtz_job_details WHERE job_group = 'AdHoc'"),
                 Is.Zero, "the finished job should have left the store");
         }
+    }
+
+    [Test]
+    public async Task Upgrade_FirstSyncKeepsTriggerWithUnchangedSchedule()
+    {
+        await UpgradeAsync();
+
+        await using var provider = BuildAppScheduler(new TaskCompletionSource<UnbanIntent>());
+        provider.GetRequiredService<IBackgroundJobConfigService>()
+            .GetAllJobsAsync(Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, BackgroundJobConfig>
+            {
+                [BackgroundJobNames.BlocklistSync] = new()
+                {
+                    JobName = BackgroundJobNames.BlocklistSync,
+                    DisplayName = "URL Blocklist Sync",
+                    Description = "",
+                    Enabled = true,
+                    Schedule = StoredSchedule
+                }
+            });
+        var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
+
+        await provider.GetRequiredService<IQuartzScheduleSynchronizer>().SyncAsync(scheduler, CancellationToken.None);
+
+        // A recreated trigger would run next Sunday instead.
+        var trigger = await scheduler.GetTrigger(CronTriggerKey);
+        Assert.That(trigger?.NextFireTimeUtc, Is.EqualTo(NextCronRun));
     }
 
     [TestCase("TempbanExpiryJob", true)]
