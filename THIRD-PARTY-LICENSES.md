@@ -50,6 +50,7 @@ TelegramGroupsAdmin is built on the shoulders of many excellent open-source proj
 
 ### Background Jobs
 - **Quartz.NET** - Apache License 2.0 - https://www.quartz-scheduler.net/
+- **Quartz.EntityFrameworkCore** - Apache License 2.0 - https://github.com/quartznet/quartznet
 
 ### Logging
 - **Serilog.AspNetCore** - Apache License 2.0 - https://github.com/serilog/serilog-aspnetcore
